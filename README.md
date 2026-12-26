@@ -1,4 +1,3 @@
-<<<<<<< HEAD
 # AQW CharPage Desktop for Ruffle
 
 A small Windows desktop viewer for public AQW character pages. It embeds Ruffle in a WebView2 window and puts the fixed-size character preview, pinned badge strip, character title, inventory, achievements, and closable item-preview panel in one responsive dashboard.
