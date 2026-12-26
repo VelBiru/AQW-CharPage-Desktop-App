@@ -1,0 +1,388 @@
+"""Local, read-only proxy for the public AQW CharPage and its Ruffle viewer."""
+
+from __future__ import annotations
+
+import json
+import argparse
+import re
+import threading
+import urllib.error
+import urllib.parse
+import urllib.request
+import webbrowser
+from html import unescape
+from html.parser import HTMLParser
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from urllib.parse import urljoin
+
+
+ROOT = Path(__file__).resolve().parent
+HOST = "127.0.0.1"
+PORT = 8765
+AQW = "https://account.aq.com"
+USER_AGENT = "Mozilla/5.0 (compatible; AQWCharPageViewer/1.0)"
+ITEM_PREVIEW_CACHE = {}
+ITEM_PREVIEW_LOCK = threading.Lock()
+ITEM_IMAGE_CACHE = {}
+ITEM_IMAGE_LOCK = threading.Lock()
+
+
+def allowed_image_url(url: str) -> bool:
+    parts = urllib.parse.urlsplit(url)
+    if parts.scheme not in ("http", "https"):
+        return False
+    if parts.hostname in ("aqwwiki.wdfiles.com", "i.imgur.com"):
+        return True
+    return parts.hostname == "game.aq.com" and parts.path.startswith("/game/gamefiles/badges/")
+
+
+class WikiImageParser(HTMLParser):
+    """Collect item artwork from the same wiki sections used by hover previews."""
+
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.stack = []
+        self.direct_images = []
+        self.tab_images = {"wiki-tab-0-0": [], "wiki-tab-0-1": []}
+        self.collapsible_images = []
+        self.page_links = []
+        self.page_text = []
+        self.category = ""
+        self._reading_breadcrumb_link = False
+        self._breadcrumb_parts = []
+
+    def handle_starttag(self, tag, attrs):
+        attributes = dict(attrs)
+        inside_page = any(element_id == "page-content" for _, element_id, _ in self.stack)
+        if tag.lower() == "a" and inside_page:
+            href = attributes.get("href", "").strip()
+            if href:
+                self.page_links.append(href)
+        if tag.lower() == "a" and any(element_id == "breadcrumbs" for _, element_id, _ in self.stack):
+            self._reading_breadcrumb_link = True
+            self._breadcrumb_parts = []
+        if tag.lower() == "img":
+            source = (
+                attributes.get("src")
+                or attributes.get("data-src")
+                or attributes.get("data-original")
+                or attributes.get("data-image")
+                or ""
+            )
+            if not source and attributes.get("srcset"):
+                source = attributes["srcset"].split(",", 1)[0].strip().split(" ", 1)[0]
+            ids = {element_id for _, element_id, _ in self.stack if element_id}
+            classes = {class_name for _, _, class_names in self.stack for class_name in class_names}
+            if self.stack and self.stack[-1][1] == "page-content":
+                self.direct_images.append(source)
+            for tab_id in self.tab_images:
+                if tab_id in ids:
+                    self.tab_images[tab_id].append(source)
+            if "collapsible-block" in classes or "collapsible-block-content" in classes:
+                self.collapsible_images.append(source)
+
+        element_id = attributes.get("id", "")
+        class_names = set(attributes.get("class", "").split())
+        if tag.lower() not in {"area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "param", "source", "track", "wbr"}:
+            self.stack.append((tag.lower(), element_id, class_names))
+
+    def handle_endtag(self, tag):
+        tag = tag.lower()
+        for index in range(len(self.stack) - 1, -1, -1):
+            if self.stack[index][0] == tag:
+                del self.stack[index:]
+                break
+
+    def handle_data(self, data):
+        if any(element_id == "page-content" for _, element_id, _ in self.stack):
+            self.page_text.append(data)
+        if self._reading_breadcrumb_link:
+            self._breadcrumb_parts.append(data)
+
+
+class CharacterSummaryParser(HTMLParser):
+    """Read the title and featured badges rendered in the public CharPage HTML."""
+
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.stack = []
+        self.title = ""
+        self._reading_title = False
+        self._title_parts = []
+        self.pinned_badges = []
+
+    def _in_profile_card(self):
+        return any(
+            tag == "div" and {"card", "m-2", "m-lg-3"}.issubset(classes)
+            for tag, _element_id, classes, _attrs in self.stack
+        )
+
+    def handle_starttag(self, tag, attrs):
+        attributes = dict(attrs)
+        classes = set(attributes.get("class", "").split())
+        if tag.lower() == "h4" and self._in_profile_card() and any(
+            "card-header" in ancestor_classes for _tag, _id, ancestor_classes, _attrs in self.stack
+        ) and not self.title:
+            self._reading_title = True
+            self._title_parts = []
+        if tag.lower() == "img" and self._in_profile_card():
+            for ancestor_tag, _element_id, ancestor_classes, ancestor_attrs in reversed(self.stack):
+                if ancestor_tag == "a" and {"m-1", "mx-md-2"}.issubset(ancestor_classes):
+                    src = attributes.get("src") or attributes.get("data-src") or attributes.get("data-original") or ""
+                    if src:
+                        self.pinned_badges.append({
+                            "name": attributes.get("alt", "").strip(),
+                            "image": src.strip(),
+                            "description": ancestor_attrs.get("data-bs-content", "").strip(),
+                        })
+                    break
+        if tag.lower() not in {"area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "param", "source", "track", "wbr"}:
+            self.stack.append((tag.lower(), attributes.get("id", ""), classes, attributes))
+
+    def handle_data(self, data):
+        if self._reading_title:
+            self._title_parts.append(data)
+
+    def handle_endtag(self, tag):
+        tag = tag.lower()
+        if tag == "a" and self._reading_breadcrumb_link:
+            category = " ".join("".join(self._breadcrumb_parts).split())
+            if category:
+                self.category = category
+            self._reading_breadcrumb_link = False
+            self._breadcrumb_parts = []
+        if tag == "h4" and self._reading_title:
+            self.title = " ".join("".join(self._title_parts).split())
+            self._reading_title = False
+            self._title_parts = []
+        for index in range(len(self.stack) - 1, -1, -1):
+            if self.stack[index][0] == tag:
+                del self.stack[index:]
+                break
+
+
+class ViewerHandler(SimpleHTTPRequestHandler):
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, directory=str(ROOT), **kwargs)
+
+    def log_message(self, _format, *args):
+        # Keep the console output useful without printing query data.
+        if urllib.parse.urlsplit(self.path).path.startswith("/api/"):
+            return
+        else:
+            super().log_message(_format, *args)
+
+    def _json(self, status: int, payload):
+        raw = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Length", str(len(raw)))
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(raw)
+
+    def _fetch(self, url: str) -> bytes:
+        request = urllib.request.Request(
+            url,
+            headers={"User-Agent": USER_AGENT, "Accept": "text/html,application/json,*/*"},
+        )
+        with urllib.request.urlopen(request, timeout=25) as response:
+            return response.read()
+
+    def _wiki_artwork(self, page_url: str, item_type: str, visited=None, depth=0):
+        """Find artwork, following Wikidot disambiguation pages like WikiView does."""
+        visited = visited or set()
+        page_url = urllib.parse.urljoin("https://aqwwiki.wikidot.com/", page_url)
+        parts = urllib.parse.urlsplit(page_url)
+        if parts.scheme != "https" or parts.hostname != "aqwwiki.wikidot.com" or page_url in visited or depth > 4:
+            return []
+        visited.add(page_url)
+
+        page = self._fetch(page_url).decode("utf-8", errors="replace")
+        parser = WikiImageParser()
+        parser.feed(page)
+        if parser.category in {"World", "Events", "Factions", "Game Menu", "Quests", "Shops", "Hair Shops", "Merge Shops", "Enhancements"}:
+            return []
+        kind = item_type.lower()
+        if "class" in kind or "armor" in kind:
+            candidates = [images[0] for images in parser.tab_images.values() if images]
+            if not candidates:
+                candidates = parser.direct_images[-2:] or parser.collapsible_images[:2]
+        else:
+            candidates = parser.direct_images[-1:] or parser.tab_images["wiki-tab-0-0"][:1] or parser.collapsible_images[:1]
+
+        image_urls = []
+        for candidate in candidates:
+            absolute = urljoin(page_url, unescape(candidate.strip()))
+            image_parts = urllib.parse.urlsplit(absolute)
+            path = image_parts.path.lower()
+            if not allowed_image_url(absolute):
+                continue
+            if not path.endswith((".png", ".jpg", ".jpeg", ".gif", ".webp")):
+                continue
+            if any(term in path for term in ("image-tags/", "classes-skills/", "acsmall", "aclarge", "rare-small", "raresmall")):
+                continue
+            if absolute not in image_urls:
+                image_urls.append(absolute)
+        if image_urls:
+            return image_urls[:2]
+
+        # Generic inventory names can land on a Wikidot disambiguation page.
+        # Try its page links, bounded by depth and a visited set to prevent loops.
+        if re.search(r"\busually\s+refers\s+to\b", " ".join(parser.page_text), re.IGNORECASE):
+            for href in parser.page_links:
+                target = urljoin(page_url, href)
+                target_parts = urllib.parse.urlsplit(target)
+                if target_parts.scheme == "https" and target_parts.hostname == "aqwwiki.wikidot.com":
+                    result = self._wiki_artwork(target, item_type, visited, depth + 1)
+                    if result:
+                        return result
+        return []
+
+    def do_GET(self):
+        parsed = urllib.parse.urlsplit(self.path)
+        query = urllib.parse.parse_qs(parsed.query, keep_blank_values=True)
+
+        if parsed.path == "/health":
+            return self._json(200, {"status": "ok"})
+
+        if parsed.path == "/api/item-image":
+            image_url = query.get("url", [""])[0]
+            image_parts = urllib.parse.urlsplit(image_url)
+            if not allowed_image_url(image_url):
+                return self._json(400, {"error": "Unsupported artwork source."})
+            with ITEM_IMAGE_LOCK:
+                cached_image = ITEM_IMAGE_CACHE.get(image_url)
+            if cached_image is not None:
+                content_type, raw = cached_image
+            else:
+                try:
+                    request = urllib.request.Request(image_url, headers={"User-Agent": USER_AGENT, "Accept": "image/*"})
+                    with urllib.request.urlopen(request, timeout=20) as response:
+                        final_url = response.geturl()
+                        content_type = response.headers.get_content_type()
+                        raw = response.read(8 * 1024 * 1024 + 1)
+                    if not allowed_image_url(final_url) or not content_type.startswith("image/") or len(raw) > 8 * 1024 * 1024:
+                        return self._json(502, {"error": "The artwork source returned an unsupported image."})
+                    with ITEM_IMAGE_LOCK:
+                        if len(ITEM_IMAGE_CACHE) >= 64:
+                            ITEM_IMAGE_CACHE.pop(next(iter(ITEM_IMAGE_CACHE)))
+                        ITEM_IMAGE_CACHE[image_url] = (content_type, raw)
+                except (urllib.error.URLError, TimeoutError, OSError) as exc:
+                    return self._json(502, {"error": f"Could not load artwork: {exc}"})
+            self.send_response(200)
+            self.send_header("Content-Type", content_type)
+            self.send_header("Content-Length", str(len(raw)))
+            self.send_header("Cache-Control", "public, max-age=86400")
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.end_headers()
+            self.wfile.write(raw)
+            return
+
+        if parsed.path == "/api/item-preview":
+            name = query.get("name", [""])[0].strip()
+            item_type = query.get("type", [""])[0].strip().lower()
+            if not name or len(name) > 120:
+                return self._json(400, {"error": "Enter a valid item name."})
+            slug = re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")
+            wiki_url = f"https://aqwwiki.wikidot.com/{urllib.parse.quote(slug, safe='-')}"
+            cache_key = f"{slug}:{item_type}"
+            with ITEM_PREVIEW_LOCK:
+                cached = ITEM_PREVIEW_CACHE.get(cache_key)
+            if cached is not None:
+                return self._json(200, cached)
+            try:
+                image_urls = self._wiki_artwork(wiki_url, item_type)
+                payload = {"name": name, "type": item_type, "wiki": wiki_url, "images": image_urls, "image": image_urls[0] if image_urls else None}
+                with ITEM_PREVIEW_LOCK:
+                    ITEM_PREVIEW_CACHE[cache_key] = payload
+                return self._json(200, payload)
+            except (urllib.error.URLError, TimeoutError, OSError) as exc:
+                return self._json(502, {"error": f"Could not load the item preview: {exc}"})
+
+        if parsed.path == "/api/character":
+            name = query.get("name", [""])[0].strip()
+            if not name or len(name) > 25:
+                return self._json(400, {"error": "Enter a character name (up to 25 characters)."})
+            try:
+                encoded_name = urllib.parse.quote(name, safe="")
+                raw = self._fetch(f"{AQW}/CharPage?id={encoded_name}")
+                page = raw.decode("utf-8", errors="replace")
+                flash_match = re.search(
+                    r'<param\s+name=["\']FlashVars["\']\s+value=["\']([^"\']*)',
+                    page,
+                    re.IGNORECASE,
+                )
+                movie_match = re.search(
+                    r'<param\s+name=["\']movie["\']\s+value=["\']([^"\']+character[AB]\.swf[^"\']*)',
+                    page,
+                    re.IGNORECASE,
+                )
+                ccid_match = re.search(r"\bvar\s+ccid\s*=\s*(\d+)\s*;", page)
+                if not flash_match or not ccid_match:
+                    return self._json(404, {"error": f"Character '{name}' was not found on AQW CharPage."})
+                flashvars = unescape(flash_match.group(1))
+                parameters = {
+                    key: values[-1]
+                    for key, values in urllib.parse.parse_qs(
+                        flashvars.lstrip("&"), keep_blank_values=True
+                    ).items()
+                }
+                actual_name = parameters.get("strName", name)
+                summary = CharacterSummaryParser()
+                summary.feed(page)
+                return self._json(200, {
+                    "name": actual_name,
+                    "ccid": ccid_match.group(1),
+                    "flashvars": flashvars,
+                    "renderer": unescape(movie_match.group(1)) if movie_match else "https://game.aq.com/game/gamefiles/etc/chardetail/characterB.swf?v=2",
+                    "parameters": parameters,
+                    "title": summary.title,
+                    "pinnedBadges": summary.pinned_badges[:6],
+                })
+            except (urllib.error.URLError, TimeoutError, OSError) as exc:
+                return self._json(502, {"error": f"AQW CharPage could not be reached: {exc}"})
+
+        if parsed.path in ("/api/inventory", "/api/badges"):
+            ccid = query.get("ccid", [""])[0]
+            if not re.fullmatch(r"\d{1,12}", ccid):
+                return self._json(400, {"error": "Invalid public character ID."})
+            endpoint = "Inventory" if parsed.path.endswith("inventory") else "Badges"
+            try:
+                raw = self._fetch(f"{AQW}/CharPage/{endpoint}?ccid={ccid}")
+                data = json.loads(raw.decode("utf-8"))
+                if not isinstance(data, list):
+                    return self._json(404, {"error": "AQW did not return this character's data."})
+                return self._json(200, data)
+            except (urllib.error.URLError, TimeoutError, OSError, json.JSONDecodeError) as exc:
+                return self._json(502, {"error": f"Could not load {endpoint.lower()}: {exc}"})
+
+        if parsed.path == "/":
+            self.path = "/Eebiru_Character_Ruffle.html"
+        elif parsed.path not in ("/Eebiru_Character_Ruffle.html", "/Eebiru_Character.swf"):
+            return self._json(404, {"error": "Not found."})
+        return super().do_GET()
+
+
+def main():
+    parser = argparse.ArgumentParser(description="Serve the local AQW CharPage viewer.")
+    parser.add_argument("--port", type=int, default=PORT)
+    parser.add_argument("--open", action="store_true", help="Open the viewer in the default browser.")
+    args = parser.parse_args()
+    url = f"http://{HOST}:{args.port}/"
+    server = ThreadingHTTPServer((HOST, args.port), ViewerHandler)
+    print("AQW CharPage viewer is running locally.")
+    print(f"Open {url} in your browser. Press Ctrl+C to stop the viewer.")
+    if args.open:
+        threading.Timer(0.8, webbrowser.open, args=(url,)).start()
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        print("\nViewer stopped.")
+    finally:
+        server.server_close()
+
+
+if __name__ == "__main__":
+    main()
