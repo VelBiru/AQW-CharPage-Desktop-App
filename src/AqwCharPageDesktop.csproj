@@ -11,5 +11,6 @@
     <Content Include="charpage_server.py" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="Eebiru_Character_Ruffle.html" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="..\assets\Eebiru_Character.swf" Link="Eebiru_Character.swf" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="..\assets\CharPage_BadgeTitle.swf" Link="CharPage_BadgeTitle.swf" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

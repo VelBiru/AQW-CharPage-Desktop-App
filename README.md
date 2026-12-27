@@ -1,45 +1,29 @@
 # AQW CharPage Desktop for Ruffle
 
-A small Windows desktop viewer for public AQW character pages. It embeds Ruffle in a WebView2 window and puts the fixed-size character preview, pinned badge strip, character title, inventory, achievements, and closable item-preview panel in one responsive dashboard.
+A small Windows desktop viewer for public AQW character pages. It embeds Ruffle in a WebView2 window and presents the fixed-size character preview, pinned badges, title, inventory, achievements, and item preview in one responsive dashboard.
 
-The character title and selected badges are read from the profile card in the public CharPage HTML. Badge metadata and equipment data are loaded separately through AQW's public CharPage endpoints.
+The character title and featured badges come from the public CharPage profile card and render in `CharPage_BadgeTitle.swf`. The original character renderer remains a separate SWF. The companion SWF's ActionScript source is in `src/CharPage_BadgeTitle_MainTimeline.as`.
 
-Hover over an inventory row to see an image popup, following the AQW Wiki hover-preview pattern. Each row also has a Preview button that opens the closable full-width panel below the lists. The viewer looks up public item artwork on AQW Wiki on demand, follows disambiguation pages to the item entry, and serves the selected artwork through the local viewer server. Results are cached for the session; wiki links open in the system default browser.
+Inventory rows support hover previews and a Preview button that opens the closable item panel. The selected item art displays in a larger 320 px preview with its wiki link underneath. The viewer looks up public item artwork on AQW Wiki on demand, shows one image in the detail panel, and caches results for the session. Wiki links open in the system default browser.
 
-## Build
+The inventory type filter shows the item count for each category and uses AQW's official item type icons from `aq.com`. These icons load from the official site and need an internet connection.
 
-1. Install the .NET 8 SDK, Python 3, and the Microsoft Edge WebView2 Runtime.
-2. Run `Build_Desktop_GUI.bat`.
-3. Start `src/bin/Release/net8.0-windows/AqwCharPageDesktop.exe`.
+For lower-powered laptops, the inventory and achievement lists render only the visible rows, hover previews wait briefly before fetching and reuse shared requests, and image data is held in a bounded 32 MiB server cache. Character art uses high quality and 60 fps when animation is enabled. Animation starts paused: after the character finishes loading, Ruffle suspends its timeline and scripts so the preview stays on a static frame. The Play animation / Pause animation button sits above the character preview; its large built-in pause overlay is hidden so it does not cover the artwork. The GPU / CPU mode selector sits at the right side of the header and can use automatic selection or request WebGPU, WGPU-WebGL, WebGL, or the Canvas fallback; changing the selection reloads the current character in place. WGPU-WebGL and Auto are recommended when AQW bitmap colors and blend effects need to match closely; plain WebGL can be faster but may render some artwork differently.
 
-The viewer needs internet access for public CharPage data, Ruffle WebAssembly, and AQW character and badge art. Wiki item links open with the computer's default HTTP/HTTPS app.
+## Build the desktop app
+
+1. Install the .NET 8 SDK, Python 3, and Microsoft Edge WebView2 Runtime.
+2. Run `Build_Desktop_GUI.bat`. It builds and starts the app.
+3. The executable and its matching server, HTML, and SWF files are in `dist/`.
+
+Internet access is needed for public CharPage data, Ruffle WebAssembly, and AQW character and badge art. The viewer does not request or store an AQW account password.
 
 ## Source layout
 
 - `src/Program.cs`: Windows desktop window and WebView2 host.
-- `src/charpage_server.py`: loopback-only proxy for public CharPage data.
-- `src/Eebiru_Character_Ruffle.html`: responsive dashboard and Ruffle integration.
-- `assets/Eebiru_Character.swf`: local character renderer SWF used by the project.
+- `src/charpage_server.py`: loopback-only proxy for public CharPage data and app assets.
+- `src/Eebiru_Character_Ruffle.html`: dashboard and Ruffle integration.
+- `src/CharPage_BadgeTitle_MainTimeline.as`: companion SWF timeline source.
+- `assets/Eebiru_Character.swf`: AQW character renderer.
+- `assets/CharPage_BadgeTitle.swf`: companion SWF for the name, title, and featured badge strip.
 
-The viewer does not request or store an AQW account password.
-=======
-# AQW Character Page App
-
-I created a Character Page App for AQW as an alternative to using the official website. It comes with its own custom UI and is designed to provide a smoother experience when browsing player characters.
-
-I didn't build this without a reason. I've personally experienced browser lag when searching for players and viewing characters in AQW. One of the downsides is that Ruffle isn't fully optimized for displaying animations on the website. I know that some high-performance computers and laptops can handle this without any issues, but not everyone has access to that kind of hardware.
-
-This is especially relevant for streamers using low-end laptops who want to gain followers by hosting character-opening events and showcasing other players' characters. Not everyone has a powerful device that can handle the experience smoothly.
-
-To address these issues, I added optimized and filtered ways to browse and search for items in the inventory, along with a filtered view of character achievements. The goal is to make finding and viewing things easier without unnecessary clutter or performance issues.
-
-As for development, this project is primarily vibecoded. It started as a simple idea, and I didn't want to lose track of something that could be built relatively quickly with the help of AI. I know how to code, but since AI can speed up development and make the process more efficient, I decided to take advantage of it. That doesn't mean I blindly rely on AI, though. I still read and review the code to understand what's happening and, of course, learn along the way.
-
-**How to use it:**
-
-You just need to download the pre-installed application as a ZIP file and extract it wherever you want. Once extracted, you can launch and start using the application.
-
-Development is still ongoing, so expect more features, improvements, and bug fixes in future updates.
-
-That's all for now. Enjoy!
->>>>>>> bc373613197bbe826a33844fc837787f5a9d702a

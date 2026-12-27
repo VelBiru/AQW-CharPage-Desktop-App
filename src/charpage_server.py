@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import json
 import argparse
+from collections import OrderedDict
+from concurrent.futures import Future
 import re
 import threading
 import urllib.error
@@ -22,10 +24,15 @@ HOST = "127.0.0.1"
 PORT = 8765
 AQW = "https://account.aq.com"
 USER_AGENT = "Mozilla/5.0 (compatible; AQWCharPageViewer/1.0)"
-ITEM_PREVIEW_CACHE = {}
+ITEM_PREVIEW_CACHE = OrderedDict()
 ITEM_PREVIEW_LOCK = threading.Lock()
-ITEM_IMAGE_CACHE = {}
+ITEM_PREVIEW_INFLIGHT = {}
+ITEM_PREVIEW_LIMIT = threading.BoundedSemaphore(2)
+ITEM_IMAGE_CACHE = OrderedDict()
 ITEM_IMAGE_LOCK = threading.Lock()
+ITEM_IMAGE_CACHE_BYTES = 0
+ITEM_IMAGE_CACHE_LIMIT = 32 * 1024 * 1024
+ITEM_IMAGE_ENTRY_LIMIT = 4 * 1024 * 1024
 
 
 def allowed_image_url(url: str) -> bool:
@@ -146,12 +153,6 @@ class CharacterSummaryParser(HTMLParser):
 
     def handle_endtag(self, tag):
         tag = tag.lower()
-        if tag == "a" and self._reading_breadcrumb_link:
-            category = " ".join("".join(self._breadcrumb_parts).split())
-            if category:
-                self.category = category
-            self._reading_breadcrumb_link = False
-            self._breadcrumb_parts = []
         if tag == "h4" and self._reading_title:
             self.title = " ".join("".join(self._title_parts).split())
             self._reading_title = False
@@ -167,11 +168,20 @@ class ViewerHandler(SimpleHTTPRequestHandler):
         super().__init__(*args, directory=str(ROOT), **kwargs)
 
     def log_message(self, _format, *args):
-        # Keep the console output useful without printing query data.
+        # Log endpoint and status for startup diagnostics without logging names.
         if urllib.parse.urlsplit(self.path).path.startswith("/api/"):
+            print(f"API request {self.command} {urllib.parse.urlsplit(self.path).path}", flush=True)
             return
         else:
             super().log_message(_format, *args)
+
+    def end_headers(self):
+        # Permit the local read-only proxy to serve the HTML viewer when it is
+        # opened directly from disk (file:// pages use the opaque "null" origin).
+        if self.headers.get("Origin") == "null":
+            self.send_header("Access-Control-Allow-Origin", "null")
+            self.send_header("Vary", "Origin")
+        super().end_headers()
 
     def _json(self, status: int, payload):
         raw = json.dumps(payload, ensure_ascii=False).encode("utf-8")
@@ -254,6 +264,8 @@ class ViewerHandler(SimpleHTTPRequestHandler):
                 return self._json(400, {"error": "Unsupported artwork source."})
             with ITEM_IMAGE_LOCK:
                 cached_image = ITEM_IMAGE_CACHE.get(image_url)
+                if cached_image is not None:
+                    ITEM_IMAGE_CACHE.move_to_end(image_url)
             if cached_image is not None:
                 content_type, raw = cached_image
             else:
@@ -265,10 +277,17 @@ class ViewerHandler(SimpleHTTPRequestHandler):
                         raw = response.read(8 * 1024 * 1024 + 1)
                     if not allowed_image_url(final_url) or not content_type.startswith("image/") or len(raw) > 8 * 1024 * 1024:
                         return self._json(502, {"error": "The artwork source returned an unsupported image."})
-                    with ITEM_IMAGE_LOCK:
-                        if len(ITEM_IMAGE_CACHE) >= 64:
-                            ITEM_IMAGE_CACHE.pop(next(iter(ITEM_IMAGE_CACHE)))
-                        ITEM_IMAGE_CACHE[image_url] = (content_type, raw)
+                    if len(raw) <= ITEM_IMAGE_ENTRY_LIMIT:
+                        global ITEM_IMAGE_CACHE_BYTES
+                        with ITEM_IMAGE_LOCK:
+                            old = ITEM_IMAGE_CACHE.pop(image_url, None)
+                            if old is not None:
+                                ITEM_IMAGE_CACHE_BYTES -= len(old[1])
+                            while ITEM_IMAGE_CACHE and ITEM_IMAGE_CACHE_BYTES + len(raw) > ITEM_IMAGE_CACHE_LIMIT:
+                                _old_key, old = ITEM_IMAGE_CACHE.popitem(last=False)
+                                ITEM_IMAGE_CACHE_BYTES -= len(old[1])
+                            ITEM_IMAGE_CACHE[image_url] = (content_type, raw)
+                            ITEM_IMAGE_CACHE_BYTES += len(raw)
                 except (urllib.error.URLError, TimeoutError, OSError) as exc:
                     return self._json(502, {"error": f"Could not load artwork: {exc}"})
             self.send_response(200)
@@ -290,15 +309,36 @@ class ViewerHandler(SimpleHTTPRequestHandler):
             cache_key = f"{slug}:{item_type}"
             with ITEM_PREVIEW_LOCK:
                 cached = ITEM_PREVIEW_CACHE.get(cache_key)
+                if cached is not None:
+                    ITEM_PREVIEW_CACHE.move_to_end(cache_key)
+                future = ITEM_PREVIEW_INFLIGHT.get(cache_key)
+                owner = cached is None and future is None
+                if owner:
+                    future = Future()
+                    ITEM_PREVIEW_INFLIGHT[cache_key] = future
             if cached is not None:
                 return self._json(200, cached)
+            if not owner:
+                try:
+                    return self._json(200, future.result(timeout=90))
+                except Exception as exc:
+                    return self._json(502, {"error": f"Could not load the item preview: {exc}"})
             try:
-                image_urls = self._wiki_artwork(wiki_url, item_type)
-                payload = {"name": name, "type": item_type, "wiki": wiki_url, "images": image_urls, "image": image_urls[0] if image_urls else None}
+                with ITEM_PREVIEW_LIMIT:
+                    image_urls = self._wiki_artwork(wiki_url, item_type)
+                    payload = {"name": name, "type": item_type, "wiki": wiki_url, "images": image_urls, "image": image_urls[0] if image_urls else None}
                 with ITEM_PREVIEW_LOCK:
                     ITEM_PREVIEW_CACHE[cache_key] = payload
+                    ITEM_PREVIEW_CACHE.move_to_end(cache_key)
+                    while len(ITEM_PREVIEW_CACHE) > 256:
+                        ITEM_PREVIEW_CACHE.popitem(last=False)
+                    ITEM_PREVIEW_INFLIGHT.pop(cache_key, None)
+                future.set_result(payload)
                 return self._json(200, payload)
-            except (urllib.error.URLError, TimeoutError, OSError) as exc:
+            except Exception as exc:
+                with ITEM_PREVIEW_LOCK:
+                    ITEM_PREVIEW_INFLIGHT.pop(cache_key, None)
+                future.set_exception(exc)
                 return self._json(502, {"error": f"Could not load the item preview: {exc}"})
 
         if parsed.path == "/api/character":
@@ -343,6 +383,9 @@ class ViewerHandler(SimpleHTTPRequestHandler):
                 })
             except (urllib.error.URLError, TimeoutError, OSError) as exc:
                 return self._json(502, {"error": f"AQW CharPage could not be reached: {exc}"})
+            except Exception as exc:
+                print(f"Character response parsing failed: {type(exc).__name__}: {exc}", flush=True)
+                return self._json(500, {"error": "AQW CharPage returned data the viewer could not parse."})
 
         if parsed.path in ("/api/inventory", "/api/badges"):
             ccid = query.get("ccid", [""])[0]
@@ -360,7 +403,7 @@ class ViewerHandler(SimpleHTTPRequestHandler):
 
         if parsed.path == "/":
             self.path = "/Eebiru_Character_Ruffle.html"
-        elif parsed.path not in ("/Eebiru_Character_Ruffle.html", "/Eebiru_Character.swf"):
+        elif parsed.path not in ("/Eebiru_Character_Ruffle.html", "/Eebiru_Character.swf", "/CharPage_BadgeTitle.swf"):
             return self._json(404, {"error": "Not found."})
         return super().do_GET()
 

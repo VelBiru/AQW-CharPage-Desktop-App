@@ -22,6 +22,24 @@ internal sealed class CharPageWindow : Form
     private readonly WebView2 _webView = new() { Dock = DockStyle.Fill };
     private Process? _serverProcess;
     private Uri? _viewerUri;
+    private readonly object _serverLogLock = new();
+    private readonly string _serverLogPath = Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+        "AQWCharPageDesktop",
+        "charpage_server.log");
+
+    private void LogServer(string message)
+    {
+        try
+        {
+            lock (_serverLogLock)
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(_serverLogPath)!);
+                File.AppendAllText(_serverLogPath, $"{DateTimeOffset.Now:O} {message}{Environment.NewLine}");
+            }
+        }
+        catch { }
+    }
 
     public CharPageWindow()
     {
@@ -95,51 +113,93 @@ internal sealed class CharPageWindow : Form
             throw new FileNotFoundException("The embedded viewer files are missing from the desktop app folder.");
         }
 
-        var port = GetFreeLoopbackPort();
-        var startInfo = new ProcessStartInfo
-        {
-            FileName = "python",
-            WorkingDirectory = AppContext.BaseDirectory,
-            UseShellExecute = false,
-            CreateNoWindow = true,
-            WindowStyle = ProcessWindowStyle.Hidden
-        };
-        startInfo.ArgumentList.Add(script);
-        startInfo.ArgumentList.Add("--port");
-        startInfo.ArgumentList.Add(port.ToString());
-        _serverProcess = Process.Start(startInfo)
-            ?? throw new InvalidOperationException("Python could not start the local CharPage data proxy.");
-
-        var health = new Uri($"http://127.0.0.1:{port}/health");
         using var client = new HttpClient { Timeout = TimeSpan.FromSeconds(2) };
-        for (var attempt = 0; attempt < 40; attempt++)
+        var launchers = new[]
         {
-            if (_serverProcess.HasExited)
+            (FileName: "py", Prefix: new[] { "-3" }),
+            (FileName: "python", Prefix: Array.Empty<string>())
+        };
+
+        foreach (var launcher in launchers)
+        {
+            var port = GetFreeLoopbackPort();
+            var startInfo = new ProcessStartInfo
             {
-                throw new InvalidOperationException("The local CharPage data proxy exited before it was ready.");
+                FileName = launcher.FileName,
+                WorkingDirectory = AppContext.BaseDirectory,
+                UseShellExecute = false,
+                CreateNoWindow = true,
+                WindowStyle = ProcessWindowStyle.Hidden,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true
+            };
+            foreach (var argument in launcher.Prefix)
+                startInfo.ArgumentList.Add(argument);
+            startInfo.ArgumentList.Add(script);
+            startInfo.ArgumentList.Add("--port");
+            startInfo.ArgumentList.Add(port.ToString());
+
+            try
+            {
+                _serverProcess = Process.Start(startInfo);
+            }
+            catch (System.ComponentModel.Win32Exception)
+            {
+                continue;
+            }
+
+            if (_serverProcess is null)
+                continue;
+
+            var process = _serverProcess;
+            process.OutputDataReceived += (_, args) =>
+            {
+                if (!string.IsNullOrWhiteSpace(args.Data)) LogServer($"stdout: {args.Data}");
+            };
+            process.ErrorDataReceived += (_, args) =>
+            {
+                if (!string.IsNullOrWhiteSpace(args.Data)) LogServer($"stderr: {args.Data}");
+            };
+            process.EnableRaisingEvents = true;
+            process.Exited += (_, _) => LogServer($"proxy process exited with code {process.ExitCode}");
+            process.BeginOutputReadLine();
+            process.BeginErrorReadLine();
+            LogServer($"started {launcher.FileName} on 127.0.0.1:{port} (pid {process.Id})");
+
+            var health = new Uri($"http://127.0.0.1:{port}/health");
+            for (var attempt = 0; attempt < 40; attempt++)
+            {
+                if (_serverProcess.HasExited)
+                    break;
+
+                try
+                {
+                    using var response = await client.GetAsync(health);
+                    if (response.IsSuccessStatusCode)
+                    {
+                        LogServer($"health check succeeded at {health}");
+                        return new Uri($"http://127.0.0.1:{port}/");
+                    }
+                    LogServer($"health check returned HTTP {(int)response.StatusCode}");
+                }
+                catch (HttpRequestException) { }
+                catch (TaskCanceledException) { }
+
+                await Task.Delay(200);
             }
 
             try
             {
-                using var response = await client.GetAsync(health);
-                if (response.IsSuccessStatusCode)
-                {
-                    return new Uri($"http://127.0.0.1:{port}/");
-                }
+                if (!_serverProcess.HasExited)
+                    _serverProcess.Kill(entireProcessTree: true);
             }
-            catch (HttpRequestException)
-            {
-                // The server is still starting; retry below.
-            }
-            catch (TaskCanceledException)
-            {
-                // The server is still starting; retry below.
-            }
-
-            await Task.Delay(200);
+            catch { }
+            LogServer($"{launcher.FileName} did not become ready; trying next launcher");
+            _serverProcess.Dispose();
+            _serverProcess = null;
         }
 
-        throw new TimeoutException("The local CharPage data proxy did not become ready.");
+        throw new InvalidOperationException("Could not start the local CharPage data proxy with either 'py -3' or 'python'. Install Python 3, then restart the desktop app.");
     }
 
     private static int GetFreeLoopbackPort()

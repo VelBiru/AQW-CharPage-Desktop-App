@@ -1,13 +1,13 @@
 @echo off
 setlocal
-cd /d "%~dp0src"
-dotnet build "AqwCharPageDesktop.csproj" --configuration Release
+cd /d "%~dp0"
+dotnet build "src\AqwCharPageDesktop.csproj" --configuration Release -o "dist"
 if errorlevel 1 (
   echo.
-  echo Build failed. Install the .NET 8 SDK and try again.
+  echo Build failed. Close any running AQW CharPage Desktop window and try again.
   pause
   exit /b 1
 )
 echo.
-echo Built: src\bin\Release\net8.0-windows\AqwCharPageDesktop.exe
-pause
+echo Built: %~dp0dist\AqwCharPageDesktop.exe
+start "AQW CharPage Desktop" "%~dp0dist\AqwCharPageDesktop.exe"
