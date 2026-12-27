@@ -138,6 +138,7 @@ internal sealed class CharPageWindow : Form
             startInfo.ArgumentList.Add(script);
             startInfo.ArgumentList.Add("--port");
             startInfo.ArgumentList.Add(port.ToString());
+            _viewerUri = new Uri($"http://127.0.0.1:{port}/");
 
             try
             {
@@ -178,7 +179,7 @@ internal sealed class CharPageWindow : Form
                     if (response.IsSuccessStatusCode)
                     {
                         LogServer($"health check succeeded at {health}");
-                        return new Uri($"http://127.0.0.1:{port}/");
+                        return _viewerUri!;
                     }
                     LogServer($"health check returned HTTP {(int)response.StatusCode}");
                 }
@@ -188,15 +189,8 @@ internal sealed class CharPageWindow : Form
                 await Task.Delay(200);
             }
 
-            try
-            {
-                if (!_serverProcess.HasExited)
-                    _serverProcess.Kill(entireProcessTree: true);
-            }
-            catch { }
+            StopViewerServer();
             LogServer($"{launcher.FileName} did not become ready; trying next launcher");
-            _serverProcess.Dispose();
-            _serverProcess = null;
         }
 
         throw new InvalidOperationException("Could not start the local CharPage data proxy with either 'py -3' or 'python'. Install Python 3, then restart the desktop app.");
@@ -213,21 +207,44 @@ internal sealed class CharPageWindow : Form
 
     private void OnClosed(object? sender, FormClosedEventArgs e)
     {
+        StopViewerServer();
+    }
+
+    private void StopViewerServer()
+    {
+        var process = _serverProcess;
+        if (process is null)
+            return;
+
         try
         {
-            if (_serverProcess is { HasExited: false })
+            if (!process.HasExited && _viewerUri is not null)
             {
-                _serverProcess.Kill(entireProcessTree: true);
-                _serverProcess.WaitForExit(1500);
+                using var client = new HttpClient { Timeout = TimeSpan.FromSeconds(2) };
+                client.PostAsync(new Uri(_viewerUri, "shutdown"), content: null).GetAwaiter().GetResult();
             }
         }
         catch
         {
-            // Closing the desktop window should not be blocked by server cleanup.
+            // The process may have exited before it could receive its own shutdown request.
         }
+
+        try
+        {
+            if (!process.HasExited && !process.WaitForExit(3500))
+            {
+                LogServer($"stopping only the viewer server process (pid {process.Id}) after graceful shutdown timed out");
+                process.Kill();
+                process.WaitForExit(1000);
+            }
+        }
+        catch { }
         finally
         {
-            _serverProcess?.Dispose();
+            process.Dispose();
+            if (ReferenceEquals(_serverProcess, process))
+                _serverProcess = null;
+            _viewerUri = null;
         }
     }
 }

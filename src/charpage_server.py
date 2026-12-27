@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import json
 import argparse
+import os
+import time
 from collections import OrderedDict
 from concurrent.futures import Future
 import re
@@ -25,14 +27,83 @@ PORT = 8765
 AQW = "https://account.aq.com"
 USER_AGENT = "Mozilla/5.0 (compatible; AQWCharPageViewer/1.0)"
 ITEM_PREVIEW_CACHE = OrderedDict()
+ITEM_PREVIEW_CACHE_TIMES = {}
 ITEM_PREVIEW_LOCK = threading.Lock()
 ITEM_PREVIEW_INFLIGHT = {}
-ITEM_PREVIEW_LIMIT = threading.BoundedSemaphore(2)
+ITEM_PREVIEW_LIMIT = threading.BoundedSemaphore(4)
+ITEM_PREVIEW_CACHE_LIMIT = 2048
+ITEM_PREVIEW_CACHE_TTL = 30 * 24 * 60 * 60
+ITEM_PREVIEW_CACHE_FILE = Path(os.environ.get("LOCALAPPDATA", str(Path.home() / "AppData" / "Local"))) / "AQWCharPageViewer" / "item-preview-cache.json"
+ITEM_PREVIEW_SAVE_TIMER = None
+ITEM_PREVIEW_SAVE_LOCK = threading.Lock()
 ITEM_IMAGE_CACHE = OrderedDict()
 ITEM_IMAGE_LOCK = threading.Lock()
 ITEM_IMAGE_CACHE_BYTES = 0
 ITEM_IMAGE_CACHE_LIMIT = 32 * 1024 * 1024
 ITEM_IMAGE_ENTRY_LIMIT = 4 * 1024 * 1024
+
+
+def _load_item_preview_cache():
+    try:
+        with ITEM_PREVIEW_CACHE_FILE.open("r", encoding="utf-8") as cache_file:
+            saved_entries = json.load(cache_file)
+    except (OSError, ValueError, TypeError):
+        return
+    if not isinstance(saved_entries, dict):
+        return
+    now = time.time()
+    for key, entry in saved_entries.items():
+        if not isinstance(key, str) or not isinstance(entry, dict):
+            continue
+        saved_at, payload = entry.get("savedAt"), entry.get("payload")
+        if not isinstance(saved_at, (int, float)) or not isinstance(payload, dict):
+            continue
+        if now - saved_at > ITEM_PREVIEW_CACHE_TTL or saved_at > now + 300:
+            continue
+        ITEM_PREVIEW_CACHE[key] = payload
+        ITEM_PREVIEW_CACHE_TIMES[key] = float(saved_at)
+    while len(ITEM_PREVIEW_CACHE) > ITEM_PREVIEW_CACHE_LIMIT:
+        old_key, _payload = ITEM_PREVIEW_CACHE.popitem(last=False)
+        ITEM_PREVIEW_CACHE_TIMES.pop(old_key, None)
+
+
+def _write_item_preview_cache():
+    global ITEM_PREVIEW_SAVE_TIMER
+    with ITEM_PREVIEW_LOCK:
+        ITEM_PREVIEW_SAVE_TIMER = None
+        now = time.time()
+        entries = {
+            key: {"savedAt": ITEM_PREVIEW_CACHE_TIMES.get(key, now), "payload": payload}
+            for key, payload in ITEM_PREVIEW_CACHE.items()
+            if now - ITEM_PREVIEW_CACHE_TIMES.get(key, now) <= ITEM_PREVIEW_CACHE_TTL
+        }
+    if not entries:
+        return
+    temporary = ITEM_PREVIEW_CACHE_FILE.with_suffix(".tmp")
+    try:
+        with ITEM_PREVIEW_SAVE_LOCK:
+            ITEM_PREVIEW_CACHE_FILE.parent.mkdir(parents=True, exist_ok=True)
+            with temporary.open("w", encoding="utf-8") as cache_file:
+                json.dump(entries, cache_file, ensure_ascii=False, separators=(",", ":"))
+            os.replace(temporary, ITEM_PREVIEW_CACHE_FILE)
+    except OSError:
+        try:
+            temporary.unlink(missing_ok=True)
+        except OSError:
+            pass
+
+
+def _schedule_item_preview_cache_save():
+    global ITEM_PREVIEW_SAVE_TIMER
+    with ITEM_PREVIEW_LOCK:
+        if ITEM_PREVIEW_SAVE_TIMER is not None:
+            ITEM_PREVIEW_SAVE_TIMER.cancel()
+        ITEM_PREVIEW_SAVE_TIMER = threading.Timer(1.0, _write_item_preview_cache)
+        ITEM_PREVIEW_SAVE_TIMER.daemon = True
+        ITEM_PREVIEW_SAVE_TIMER.start()
+
+
+_load_item_preview_cache()
 
 
 def allowed_image_url(url: str) -> bool:
@@ -200,30 +271,59 @@ class ViewerHandler(SimpleHTTPRequestHandler):
         with urllib.request.urlopen(request, timeout=25) as response:
             return response.read()
 
+    def do_POST(self):
+        if urllib.parse.urlsplit(self.path).path != "/shutdown":
+            return self._json(404, {"error": "Not found."})
+        self.send_response(202)
+        self.send_header("Content-Length", "0")
+        self.end_headers()
+        threading.Thread(target=self.server.shutdown, daemon=True).start()
+
     def _wiki_artwork(self, page_url: str, item_type: str, visited=None, depth=0):
-        """Find artwork, following Wikidot disambiguation pages like WikiView does."""
+        """Find artwork and rarity, following Wikidot disambiguation pages."""
         visited = visited or set()
         page_url = urllib.parse.urljoin("https://aqwwiki.wikidot.com/", page_url)
         parts = urllib.parse.urlsplit(page_url)
         if parts.scheme != "https" or parts.hostname != "aqwwiki.wikidot.com" or page_url in visited or depth > 4:
-            return []
+            return [], "", ""
         visited.add(page_url)
 
         page = self._fetch(page_url).decode("utf-8", errors="replace")
         parser = WikiImageParser()
         parser.feed(page)
         if parser.category in {"World", "Events", "Factions", "Game Menu", "Quests", "Shops", "Hair Shops", "Merge Shops", "Enhancements"}:
-            return []
+            return [], "", ""
+        page_text = " ".join(" ".join(parser.page_text).split())
+        rarity_match = re.search(
+            r"\bRarity\s*:\s*(.+?)(?=\s+(?:Base Level|Base Damage|Location|Price|Sellback|Description|Weapon Damage|Starting Weapon)\s*:|$)",
+            page_text,
+            re.IGNORECASE,
+        )
+        rarity = rarity_match.group(1).strip() if rarity_match else ""
+        if rarity.lower().endswith(" rarity"):
+            rarity = rarity[:-7].strip()
+        location_match = re.search(
+            r"\bLocations?\s*:\s*(.+?)(?=\s+(?:Price|Sellback|Rarity|Base Level|Base Damage|Description|Weapon Damage|Starting Weapon)\s*:|$)",
+            page_text,
+            re.IGNORECASE,
+        )
+        location = " ".join(location_match.group(1).split())[:500] if location_match else ""
         kind = item_type.lower()
+        artworks = []
         if "class" in kind or "armor" in kind:
+            has_female = re.search(r"\bFemale\b", page_text, re.IGNORECASE) is not None
+            if has_female:
+                for gender, tab_id in (("Male", "wiki-tab-0-0"), ("Female", "wiki-tab-0-1")):
+                    if parser.tab_images[tab_id]:
+                        artworks.append({"gender": gender, "url": parser.tab_images[tab_id][0]})
             candidates = [images[0] for images in parser.tab_images.values() if images]
             if not candidates:
                 candidates = parser.direct_images[-2:] or parser.collapsible_images[:2]
         else:
             candidates = parser.direct_images[-1:] or parser.tab_images["wiki-tab-0-0"][:1] or parser.collapsible_images[:1]
 
-        image_urls = []
-        for candidate in candidates:
+        image_urls = {artwork["url"] for artwork in artworks}
+        for candidate_index, candidate in enumerate(candidates):
             absolute = urljoin(page_url, unescape(candidate.strip()))
             image_parts = urllib.parse.urlsplit(absolute)
             path = image_parts.path.lower()
@@ -234,9 +334,13 @@ class ViewerHandler(SimpleHTTPRequestHandler):
             if any(term in path for term in ("image-tags/", "classes-skills/", "acsmall", "aclarge", "rare-small", "raresmall")):
                 continue
             if absolute not in image_urls:
-                image_urls.append(absolute)
-        if image_urls:
-            return image_urls[:2]
+                image_urls.add(absolute)
+                gender = ""
+                if ("class" in kind or "armor" in kind) and has_female:
+                    gender = "Female" if candidate_index == 1 else "Male"
+                artworks.append({"gender": gender, "url": absolute})
+        if artworks:
+            return artworks[:2], rarity, location
 
         # Generic inventory names can land on a Wikidot disambiguation page.
         # Try its page links, bounded by depth and a visited set to prevent loops.
@@ -246,9 +350,9 @@ class ViewerHandler(SimpleHTTPRequestHandler):
                 target_parts = urllib.parse.urlsplit(target)
                 if target_parts.scheme == "https" and target_parts.hostname == "aqwwiki.wikidot.com":
                     result = self._wiki_artwork(target, item_type, visited, depth + 1)
-                    if result:
+                    if result[0] or result[2]:
                         return result
-        return []
+        return [], rarity, location
 
     def do_GET(self):
         parsed = urllib.parse.urlsplit(self.path)
@@ -309,6 +413,10 @@ class ViewerHandler(SimpleHTTPRequestHandler):
             cache_key = f"{slug}:{item_type}"
             with ITEM_PREVIEW_LOCK:
                 cached = ITEM_PREVIEW_CACHE.get(cache_key)
+                if cached is not None and time.time() - ITEM_PREVIEW_CACHE_TIMES.get(cache_key, 0) > ITEM_PREVIEW_CACHE_TTL:
+                    ITEM_PREVIEW_CACHE.pop(cache_key, None)
+                    ITEM_PREVIEW_CACHE_TIMES.pop(cache_key, None)
+                    cached = None
                 if cached is not None:
                     ITEM_PREVIEW_CACHE.move_to_end(cache_key)
                 future = ITEM_PREVIEW_INFLIGHT.get(cache_key)
@@ -325,14 +433,18 @@ class ViewerHandler(SimpleHTTPRequestHandler):
                     return self._json(502, {"error": f"Could not load the item preview: {exc}"})
             try:
                 with ITEM_PREVIEW_LIMIT:
-                    image_urls = self._wiki_artwork(wiki_url, item_type)
-                    payload = {"name": name, "type": item_type, "wiki": wiki_url, "images": image_urls, "image": image_urls[0] if image_urls else None}
+                    artworks, rarity, location = self._wiki_artwork(wiki_url, item_type)
+                    image_urls = [artwork["url"] for artwork in artworks]
+                    payload = {"name": name, "type": item_type, "wiki": wiki_url, "artworks": artworks, "images": image_urls, "image": image_urls[0] if image_urls else None, "rarity": rarity, "location": location}
                 with ITEM_PREVIEW_LOCK:
                     ITEM_PREVIEW_CACHE[cache_key] = payload
+                    ITEM_PREVIEW_CACHE_TIMES[cache_key] = time.time()
                     ITEM_PREVIEW_CACHE.move_to_end(cache_key)
-                    while len(ITEM_PREVIEW_CACHE) > 256:
-                        ITEM_PREVIEW_CACHE.popitem(last=False)
+                    while len(ITEM_PREVIEW_CACHE) > ITEM_PREVIEW_CACHE_LIMIT:
+                        old_key, _old_payload = ITEM_PREVIEW_CACHE.popitem(last=False)
+                        ITEM_PREVIEW_CACHE_TIMES.pop(old_key, None)
                     ITEM_PREVIEW_INFLIGHT.pop(cache_key, None)
+                _schedule_item_preview_cache_save()
                 future.set_result(payload)
                 return self._json(200, payload)
             except Exception as exc:
@@ -415,6 +527,8 @@ def main():
     args = parser.parse_args()
     url = f"http://{HOST}:{args.port}/"
     server = ThreadingHTTPServer((HOST, args.port), ViewerHandler)
+    server.daemon_threads = True
+    server.block_on_close = False
     print("AQW CharPage viewer is running locally.")
     print(f"Open {url} in your browser. Press Ctrl+C to stop the viewer.")
     if args.open:
@@ -425,6 +539,9 @@ def main():
         print("\nViewer stopped.")
     finally:
         server.server_close()
+        if ITEM_PREVIEW_SAVE_TIMER is not None:
+            ITEM_PREVIEW_SAVE_TIMER.cancel()
+        _write_item_preview_cache()
 
 
 if __name__ == "__main__":
