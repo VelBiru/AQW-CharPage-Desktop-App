@@ -9,8 +9,8 @@
   <ItemGroup>
     <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4314.35" />
     <Content Include="charpage_server.py" CopyToOutputDirectory="PreserveNewest" />
-    <Content Include="Eebiru_Character_Ruffle.html" CopyToOutputDirectory="PreserveNewest" />
-    <Content Include="..\assets\Eebiru_Character.swf" Link="Eebiru_Character.swf" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="CharacterPage_Ruffle.html" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="..\assets\CharacterPage.swf" Link="CharacterPage.swf" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="..\assets\CharPage_BadgeTitle.swf" Link="CharPage_BadgeTitle.swf" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

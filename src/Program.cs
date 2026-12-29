@@ -107,7 +107,7 @@ internal sealed class CharPageWindow : Form
     private async Task<Uri> StartViewerServerAsync()
     {
         var script = Path.Combine(AppContext.BaseDirectory, "charpage_server.py");
-        var html = Path.Combine(AppContext.BaseDirectory, "Eebiru_Character_Ruffle.html");
+        var html = Path.Combine(AppContext.BaseDirectory, "CharacterPage_Ruffle.html");
         if (!File.Exists(script) || !File.Exists(html))
         {
             throw new FileNotFoundException("The embedded viewer files are missing from the desktop app folder.");

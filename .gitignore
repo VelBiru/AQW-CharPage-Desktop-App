@@ -4,3 +4,4 @@
 *.user
 *.suo
 /dist/
+Build_Desktop_GUI.bat

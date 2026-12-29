@@ -22,8 +22,8 @@ Internet access is needed for public CharPage data, Ruffle WebAssembly, and AQW 
 
 - `src/Program.cs`: Windows desktop window and WebView2 host.
 - `src/charpage_server.py`: loopback-only proxy for public CharPage data and app assets.
-- `src/Eebiru_Character_Ruffle.html`: dashboard and Ruffle integration.
+- `src/CharacterPage_Ruffle.html`: dashboard and Ruffle integration.
 - `src/CharPage_BadgeTitle_MainTimeline.as`: companion SWF timeline source.
-- `assets/Eebiru_Character.swf`: AQW character renderer.
+- `assets/CharacterPage.swf`: AQW character renderer.
 - `assets/CharPage_BadgeTitle.swf`: companion SWF for the name, title, and featured badge strip.
 

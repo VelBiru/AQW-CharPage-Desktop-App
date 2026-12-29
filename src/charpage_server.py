@@ -514,8 +514,8 @@ class ViewerHandler(SimpleHTTPRequestHandler):
                 return self._json(502, {"error": f"Could not load {endpoint.lower()}: {exc}"})
 
         if parsed.path == "/":
-            self.path = "/Eebiru_Character_Ruffle.html"
-        elif parsed.path not in ("/Eebiru_Character_Ruffle.html", "/Eebiru_Character.swf", "/CharPage_BadgeTitle.swf"):
+            self.path = "/CharacterPage_Ruffle.html"
+        elif parsed.path not in ("/CharacterPage_Ruffle.html", "/CharacterPage.swf", "/CharPage_BadgeTitle.swf"):
             return self._json(404, {"error": "Not found."})
         return super().do_GET()
 
