@@ -36,6 +36,9 @@ ITEM_PREVIEW_CACHE_TTL = 30 * 24 * 60 * 60
 ITEM_PREVIEW_CACHE_FILE = Path(os.environ.get("LOCALAPPDATA", str(Path.home() / "AppData" / "Local"))) / "AQWCharPageViewer" / "item-preview-cache.json"
 ITEM_PREVIEW_SAVE_TIMER = None
 ITEM_PREVIEW_SAVE_LOCK = threading.Lock()
+VIEWER_PREFERENCES_FILE = Path(os.environ.get("LOCALAPPDATA", str(Path.home() / "AppData" / "Local"))) / "AQWCharPageViewer" / "viewer-preferences.json"
+VIEWER_PREFERENCES_LOCK = threading.Lock()
+VIEWER_PREFERENCES = {"characterHistory": [], "characterQueue": [], "renderer": ""}
 ITEM_IMAGE_CACHE = OrderedDict()
 ITEM_IMAGE_LOCK = threading.Lock()
 ITEM_IMAGE_CACHE_BYTES = 0
@@ -104,6 +107,70 @@ def _schedule_item_preview_cache_save():
 
 
 _load_item_preview_cache()
+
+
+def _clean_character_names(value, limit):
+    if not isinstance(value, list):
+        return []
+    names, seen = [], set()
+    for entry in value:
+        if not isinstance(entry, str):
+            continue
+        name = entry.strip()[:25]
+        normalized = name.casefold()
+        if not name or normalized in seen:
+            continue
+        seen.add(normalized)
+        names.append(name)
+        if len(names) >= limit:
+            break
+    return names
+
+
+def _load_viewer_preferences():
+    try:
+        with VIEWER_PREFERENCES_FILE.open("r", encoding="utf-8") as preferences_file:
+            saved = json.load(preferences_file)
+    except (OSError, ValueError, TypeError):
+        return
+    if not isinstance(saved, dict):
+        return
+    VIEWER_PREFERENCES["characterHistory"] = _clean_character_names(saved.get("characterHistory"), 20)
+    VIEWER_PREFERENCES["characterQueue"] = _clean_character_names(saved.get("characterQueue"), 100)
+    renderer = saved.get("renderer", "")
+    if renderer in ("", "webgpu", "wgpu-webgl", "webgl", "canvas"):
+        VIEWER_PREFERENCES["renderer"] = renderer
+
+
+def _save_viewer_preferences(saved):
+    if not isinstance(saved, dict):
+        return False
+    renderer = saved.get("renderer", "")
+    if renderer not in ("", "webgpu", "wgpu-webgl", "webgl", "canvas"):
+        renderer = ""
+    preferences = {
+        "characterHistory": _clean_character_names(saved.get("characterHistory"), 20),
+        "characterQueue": _clean_character_names(saved.get("characterQueue"), 100),
+        "renderer": renderer,
+    }
+    temporary = VIEWER_PREFERENCES_FILE.with_suffix(".tmp")
+    try:
+        with VIEWER_PREFERENCES_LOCK:
+            VIEWER_PREFERENCES_FILE.parent.mkdir(parents=True, exist_ok=True)
+            with temporary.open("w", encoding="utf-8") as preferences_file:
+                json.dump(preferences, preferences_file, ensure_ascii=False, separators=(",", ":"))
+            os.replace(temporary, VIEWER_PREFERENCES_FILE)
+            VIEWER_PREFERENCES.update(preferences)
+        return True
+    except OSError:
+        try:
+            temporary.unlink(missing_ok=True)
+        except OSError:
+            pass
+        return False
+
+
+_load_viewer_preferences()
 
 
 def allowed_image_url(url: str) -> bool:
@@ -272,7 +339,19 @@ class ViewerHandler(SimpleHTTPRequestHandler):
             return response.read()
 
     def do_POST(self):
-        if urllib.parse.urlsplit(self.path).path != "/shutdown":
+        path = urllib.parse.urlsplit(self.path).path
+        if path == "/api/preferences":
+            try:
+                length = int(self.headers.get("Content-Length", "0"))
+                if length < 0 or length > 16_384:
+                    return self._json(413, {"error": "Preferences payload is too large."})
+                preferences = json.loads(self.rfile.read(length).decode("utf-8"))
+            except (ValueError, UnicodeDecodeError, json.JSONDecodeError):
+                return self._json(400, {"error": "Invalid preferences payload."})
+            if not _save_viewer_preferences(preferences):
+                return self._json(500, {"error": "Could not save viewer preferences."})
+            return self._json(200, VIEWER_PREFERENCES)
+        if path != "/shutdown":
             return self._json(404, {"error": "Not found."})
         self.send_response(202)
         self.send_header("Content-Length", "0")
@@ -360,6 +439,10 @@ class ViewerHandler(SimpleHTTPRequestHandler):
 
         if parsed.path == "/health":
             return self._json(200, {"status": "ok"})
+
+        if parsed.path == "/api/preferences":
+            with VIEWER_PREFERENCES_LOCK:
+                return self._json(200, dict(VIEWER_PREFERENCES))
 
         if parsed.path == "/api/item-image":
             image_url = query.get("url", [""])[0]
@@ -515,7 +598,14 @@ class ViewerHandler(SimpleHTTPRequestHandler):
 
         if parsed.path == "/":
             self.path = "/CharacterPage_Ruffle.html"
-        elif parsed.path not in ("/CharacterPage_Ruffle.html", "/CharacterPage.swf", "/CharPage_BadgeTitle.swf"):
+        elif parsed.path not in (
+            "/CharacterPage_Ruffle.html",
+            "/CharacterPage.swf",
+            "/CharPage_BadgeTitle.swf",
+            "/styles/CharacterPage.css",
+            "/scripts/CharacterPage.js",
+            "/scripts/ruffle-config.js",
+        ):
             return self._json(404, {"error": "Not found."})
         return super().do_GET()
 

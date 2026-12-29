@@ -1,197 +1,143 @@
 <!doctype html>
 <html lang="en">
+
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>AQW CharPage for Ruffle</title>
-  <style>
-    :root { color-scheme: dark; --ink:#f9f1d7; --muted:#c5b98e; --panel:#211b2c; --gold:#e2b94c; --line:#594b32; }
-    * { box-sizing:border-box; }
-    body { margin:0; overflow:auto; background:#15111d; color:var(--ink); font:15px/1.45 system-ui,"Segoe UI",sans-serif; }
-    header { position:relative; display:grid; grid-template-columns:minmax(0,1fr) auto minmax(0,1fr); align-items:center; gap:14px; background:linear-gradient(130deg,#241432,#17111d 65%,#33203b); border-bottom:1px solid var(--line); padding:12px 18px; text-align:center; }
-    .header-center { grid-column:2; width:min(100%,620px); min-width:0; }
-    .header-renderer { grid-column:3; justify-self:end; width:min(100%,320px); }
-    .brand { color:#f5d376; letter-spacing:.12em; font-size:.78rem; text-transform:uppercase; font-weight:800; }
-    h1 { margin:2px 0 8px; font-size:1.35rem; }
-    form { display:flex; width:min(100%,620px); gap:8px; max-width:620px; margin:0 auto; }
-    input,button,select { font:inherit; }
-    input,select { border:1px solid #8b7950; color:var(--ink); background:#17131b; border-radius:5px; padding:10px 12px; }
-    #name { min-width:0; flex:1; }
-    .animation-control { width:604px; max-width:100%; display:flex; flex-wrap:wrap; justify-content:flex-start; align-items:center; gap:6px 12px; }
-    .animation-hint { color:var(--muted); font-size:.76rem; }
-    #animation-button { min-width:126px; padding:6px 12px; font-size:.82rem; }
-    button { cursor:pointer; border:1px solid #d4a536; background:linear-gradient(#815522,#593516); color:#fff4cf; font-weight:750; border-radius:5px; padding:9px 16px; }
-    button:hover { filter:brightness(1.15); }
-    main { width:min(1460px,100%); min-height:calc(100vh - 122px); margin:0 auto; padding:8px 14px 10px; display:flex; flex-direction:column; }
-    #status { min-height:22px; color:var(--muted); margin:0 0 8px; text-align:center; }
-    #status.error { color:#ff9b9b; }
-    .dashboard { display:grid; grid-template-columns:minmax(0,1fr); grid-template-rows:auto auto auto; gap:14px; flex:1; min-height:0; }
-    .character-column { display:grid; grid-template-rows:auto auto; justify-items:center; gap:10px; align-content:start; min-width:0; min-height:0; }
-    .char-view { width:604px; max-width:100%; display:grid; gap:7px; justify-items:center; }
-    .stage { width:604px; height:385px; overflow:hidden; display:flex; align-items:center; justify-content:center; border:1px solid #6b5934; background:#000; border-radius:6px; }
-    #player, #player object, #player ruffle-player { display:block; width:602px; height:383px; flex:none; }
-    .renderer-tools { width:100%; display:flex; align-items:center; justify-content:flex-end; flex-wrap:wrap; gap:6px 9px; color:var(--muted); font-size:.78rem; }
-    .renderer-tools label { color:#e8d39a; font-weight:700; }
-    .renderer-tools select { min-width:210px; max-width:100%; padding:4px 7px; font-size:.78rem; }
-    #renderer-status { flex:1 1 100%; text-align:center; }
-    .badge-title-stage { width:552px; height:142px; max-width:100%; overflow:hidden; border:1px solid #6b5934; border-radius:6px; background:#f8ebc3; }
-    #badge-title-player, #badge-title-player object, #badge-title-player ruffle-player { display:block; width:550px; height:140px; flex:none; }
-    .info,.panel { background:var(--panel); border:1px solid var(--line); border-radius:6px; }
-    .info { width:min(100%,1100px); padding:9px 12px; }
-    .info h2 { margin:0 0 6px; color:#f8d06d; font-size:1.15rem; overflow-wrap:anywhere; }
-    .info dl { margin:0; display:grid; grid-template-columns:62px minmax(0,1fr) 62px minmax(0,1fr); gap:3px 8px; font-size:.86rem; }
-    dt { color:var(--muted); } dd { margin:0; overflow-wrap:anywhere; }
-    .sections { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); grid-template-rows:560px; min-width:760px; gap:12px; }
-    .panel { display:flex; flex-direction:column; min-height:0; overflow:hidden; }
-    .panel-head { display:flex; flex-wrap:wrap; gap:8px 12px; align-items:center; justify-content:space-between; padding:9px 11px; border-bottom:1px solid var(--line); background:#2d2332; }
-    .panel-head h2 { margin:0; color:#f7d476; font-size:1.1rem; }
-    .panel-tools { display:flex; flex:1 1 260px; min-width:0; gap:7px; align-items:center; justify-content:flex-end; }
-    .panel-tools input { width:auto; min-width:110px; max-width:230px; flex:1 1 130px; padding:6px 8px; font-size:.86rem; }
-    .panel-tools select { width:auto; max-width:180px; min-width:110px; flex:1 1 120px; padding:6px 7px; font-size:.86rem; }
-    .inventory-filter-mode { width:120px; min-width:112px; flex:0 1 120px; }
-    .inventory-type-filter { position:relative; min-width:160px; max-width:230px; flex:1 1 150px; }
-    .inventory-type-button { width:100%; display:flex; align-items:center; justify-content:space-between; gap:8px; padding:6px 8px; border-color:#8b7950; background:#17131b; text-align:left; font-size:.86rem; }
-    .inventory-type-current,.inventory-type-option-label { display:flex; align-items:center; gap:7px; min-width:0; }
-    .inventory-type-current span,.inventory-type-option-label span { overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
-    .aqw-type-icon { width:18px; height:18px; flex:none; object-fit:contain; image-rendering:auto; }
-    .inventory-type-count { flex:none; color:#d7c58f; font-size:.75rem; font-variant-numeric:tabular-nums; }
-    .inventory-type-menu[hidden] { display:none; }
-    .inventory-type-menu { position:absolute; z-index:100; inset:calc(100% + 4px) 0 auto; max-height:270px; overflow:auto; padding:4px; border:1px solid #8b7950; border-radius:5px; background:#17131b; box-shadow:0 8px 24px #000a; }
-    .inventory-type-option { width:100%; min-height:32px; display:flex; align-items:center; justify-content:space-between; gap:8px; padding:5px 7px; border:0; border-radius:3px; background:transparent; color:var(--ink); text-align:left; font-size:.82rem; }
-    .inventory-type-option:hover,.inventory-type-option[aria-selected="true"] { background:#38283b; }
-    .inventory-type-option[disabled] { color:var(--muted); cursor:default; }
-    .count { flex:none; color:var(--muted); font-size:.8rem; padding:3px 11px 0; }
-    .list { flex:1; min-height:0; overflow:auto; padding:5px 11px 9px; }
-    .group-title { margin:7px 0 4px; padding-bottom:3px; color:#e9c86c; font-size:.91rem; border-bottom:1px solid #473b2d; }
-    .item { height:36px; padding:0 2px; border-bottom:1px solid #342b35; display:flex; align-items:center; gap:8px; contain:layout paint style; }
-    .item-icon { width:24px; height:24px; flex:none; display:grid; place-items:center; border:1px solid #5b4a32; border-radius:5px; background:#17131b; }
-    .item-icon img { width:20px; height:20px; object-fit:contain; }
-    .item a { color:#f4e7c0; text-decoration:none; min-width:0; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
-    .item a:hover { text-decoration:underline; }
-    .item-preview-btn { flex:none; border:1px solid #76613a; border-radius:4px; padding:3px 7px; background:#302638; color:#f4dfab; font-size:.72rem; line-height:1.2; }
-    .item-preview-btn:hover { background:#493448; }
-    .tag { flex:none; font-size:.75rem; color:#cdbb8b; }
-    .item-spacer { pointer-events:none; }
-    .badge { height:84px; display:grid; grid-template-columns:52px minmax(0,1fr); gap:8px; padding:7px 2px; border-bottom:1px solid #342b35; overflow:hidden; contain:layout paint style; }
-    .badge img { width:48px; height:44px; object-fit:contain; background:#100e14; border-radius:3px; }
-    .badge strong { display:block; color:#f4e7c0; }
-    .badge p { margin:2px 0 0; color:#bdb398; font-size:.82rem; display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; overflow:hidden; }
-    .badge-kind { color:#d5b75e; font-size:.72rem; }
-    .preview-panel[hidden] { display:none; }
-    .preview-head-actions { display:flex; align-items:center; gap:8px; }
-    .preview-close { padding:5px 10px; font-size:.8rem; }
-    .preview-body { display:grid; grid-template-columns:minmax(280px,min(40vw,520px)) minmax(0,1fr); align-items:start; gap:18px; padding:14px; min-height:340px; }
-    .preview-art-column { display:grid; justify-items:center; gap:9px; min-width:0; }
-    .preview-art { width:100%; max-width:520px; min-height:320px; display:flex; align-items:center; justify-content:center; overflow:hidden; border:1px solid #594b32; border-radius:5px; padding:6px; background:#100e14; }
-    .preview-art-images { width:100%; min-height:308px; display:flex; justify-content:center; align-items:center; gap:6px; }
-    .preview-art-card { min-width:0; min-height:308px; flex:1 1 0; display:flex; flex-direction:column; justify-content:center; align-items:center; }
-    .preview-art-gender { flex:none; padding:2px 7px; color:#ead68f; font-size:.74rem; font-weight:750; }
-    .preview-art-card img { display:block; width:auto; height:auto; max-width:100%; max-height:min(70vh,560px); min-width:0; min-height:0; object-fit:contain; object-position:center; }
-    .preview-art .empty { text-align:center; padding:12px; }
-    .preview-wiki-link { color:#f1d27a; font-size:.88rem; }
-    .hover-preview { position:fixed; z-index:3000; pointer-events:none; max-width:min(70vw,620px); padding:8px; border:1px solid #a88946; border-radius:6px; background:#17131bf2; box-shadow:0 8px 24px #000b; color:var(--ink); }
-    .hover-preview strong { display:block; margin:0 0 6px; color:#f7d476; }
-    .hover-preview-images { display:flex; justify-content:center; align-items:stretch; gap:8px; }
-    .hover-preview-card { min-width:0; max-width:300px; display:flex; flex-direction:column; align-items:center; }
-    .hover-preview-gender { color:#ead68f; font-size:.74rem; font-weight:750; }
-    .hover-preview-card img { width:100%; max-height:42vh; object-fit:contain; }
-    .preview-details h3 { margin:0 0 7px; color:#f7d476; font-size:1.25rem; overflow-wrap:anywhere; }
-    .preview-details p { color:var(--muted); }
-    .preview-details a { color:#f1d27a; }
-    .preview-meta { display:flex; flex-wrap:wrap; gap:7px; margin:8px 0; }
-    .preview-meta span { padding:3px 8px; border:1px solid #594b32; border-radius:12px; color:#e6d5ad; font-size:.8rem; }
-    .empty { padding:10px 2px; color:var(--muted); }
-    footer { flex:none; margin-top:8px; color:#9f967d; font-size:.76rem; text-align:center; }
-    @media (max-width:1120px) { header { grid-template-columns:minmax(0,1fr); gap:9px; } .header-center,.header-renderer { grid-column:1; justify-self:center; width:100%; } .header-renderer { max-width:700px; } .renderer-tools { justify-content:center; } }
-    @media (max-width:900px) { .sections { grid-template-columns:minmax(0,1fr); grid-template-rows:560px 560px; grid-template-areas:"achievements" "inventory"; min-width:0; } .sections > .panel:nth-child(1) { grid-area:inventory; } .sections > .panel:nth-child(2) { grid-area:achievements; } .panel-tools { flex-basis:260px; } }
-    @media (max-width:780px) { main { width:100%; padding-left:10px; padding-right:10px; } }
-    @media (max-width:580px) { .header-renderer { max-width:380px; } .char-view { max-width:none; width:604px; } .sections { min-width:500px; } .panel-head { align-items:stretch; } .panel-head h2 { width:100%; } .panel-tools { justify-content:flex-start; flex-basis:100%; } .panel-tools input { max-width:none; } .panel-tools select { max-width:none; } .preview-body { grid-template-columns:minmax(0,1fr); } .preview-art { min-height:240px; } .preview-art-images,.preview-art-card { min-height:228px; } .preview-art-card img { max-height:60vh; } .preview-details { width:100%; } .info dl { grid-template-columns:62px minmax(0,1fr) 62px minmax(0,1fr); } }
-  </style>
-  <script>
-    window.RufflePlayer = window.RufflePlayer || {};
-    window.RufflePlayer.config = { autoplay:"on", unmuteOverlay:"hidden", backgroundColor:"#000000", scale:"showAll", forceScale:true, quality:"high", frameRate:60, backgroundExecutionMode:"mainThread" };
-  </script>
+  <link rel="stylesheet" href="styles/CharacterPage.css">
+  <script src="scripts/ruffle-config.js"></script>
   <script src="https://unpkg.com/@ruffle-rs/ruffle"></script>
 </head>
+
 <body>
   <header>
     <div class="header-center">
       <div class="brand">AdventureQuest Worlds</div>
       <h1>Character Page</h1>
       <form id="search-form">
-        <input id="name" name="name" maxlength="25" value="" placeholder="Character name" autocomplete="off" aria-label="Character name">
+        <input id="name" name="name" maxlength="25" value="" placeholder="Character name" autocomplete="off"
+          aria-label="Character name" list="character-history-list">
         <button id="search" type="submit">Search</button>
-      </form>
-    </div>
-    <div class="header-renderer">
-      <div class="renderer-tools">
-        <label for="renderer-select">GPU / CPU mode</label>
-        <select id="renderer-select" aria-label="Character preview GPU or CPU rendering mode">
-          <option value="">Auto · GPU first</option>
-          <option value="webgpu">GPU · WebGPU</option>
-          <option value="wgpu-webgl">GPU · WGPU-WebGL (art fidelity)</option>
-          <option value="webgl">GPU · WebGL (may alter art/colors)</option>
-          <option value="canvas">CPU test · Canvas fallback</option>
+        <select id="character-history-select" aria-label="Recent character searches">
+          <option value="">Recent names</option>
         </select>
-        <span id="renderer-status" role="status">Auto chooses the best renderer supported by WebView2.</span>
-      </div>
+      </form>
+      <datalist id="character-history-list"></datalist>
+      <div id="status" role="status">Enter a character name to load its page.</div>
+      <details class="character-queue" id="character-queue">
+        <summary>Character name queue <span class="queue-count" id="character-queue-count">0</span></summary>
+        <div class="queue-tools">
+          <input id="character-queue-name" maxlength="25" placeholder="Add a character name" aria-label="Character name to queue">
+          <button id="character-queue-add" type="button">Add name</button>
+          <button id="character-queue-next" type="button" disabled>Search next</button>
+        </div>
+        <ul id="character-queue-list"></ul>
+      </details>
     </div>
   </header>
+  <button class="settings-fab" id="settings-open" type="button" aria-label="Open settings" title="Settings">⚙</button>
+  <dialog class="settings-dialog" id="settings-dialog" aria-labelledby="settings-title">
+    <div class="settings-dialog-head">
+      <h2 id="settings-title">Settings</h2>
+      <button class="settings-close" id="settings-close" type="button" aria-label="Close settings">×</button>
+    </div>
+    <div class="settings-dialog-body">
+      <label for="renderer-select">Character rendering mode</label>
+      <select id="renderer-select" aria-label="Character preview GPU or CPU rendering mode">
+        <option value="">Auto · GPU first</option>
+        <option value="webgpu">GPU · WebGPU</option>
+        <option value="wgpu-webgl">GPU · WGPU-WebGL (art fidelity)</option>
+        <option value="webgl">GPU · WebGL (may alter art/colors)</option>
+        <option value="canvas">CPU test · Canvas fallback</option>
+      </select>
+      <span id="renderer-status" role="status">Auto chooses the best renderer supported by WebView2.</span>
+    </div>
+  </dialog>
   <main>
-    <div id="status" role="status">Enter a character name to load its page.</div>
     <section class="dashboard">
       <div class="character-column" aria-label="Character details">
         <div class="char-view">
-          <div class="animation-control"><button id="animation-button" type="button" aria-pressed="false">Play animation</button><span class="animation-hint">Pause animation to improve performance.</span></div>
-          <div class="stage"><div id="player"><div class="empty">Search for a character to display it.</div></div></div>
-          <div class="badge-title-stage" aria-label="Character title and pinned badges"><div id="badge-title-player"><div class="empty">Character title and pinned badges appear here after search.</div></div></div>
+          <div class="animation-control"><button id="animation-button" type="button" aria-pressed="false">Play
+              animation</button><span class="animation-hint">Pause animation to improve performance.</span></div>
+          <div class="stage">
+            <div id="player">
+              <div class="empty">Search for a character to display it.</div>
+            </div>
+          </div>
+          <div class="badge-title-stage" aria-label="Character title and pinned badges">
+            <div id="badge-title-player">
+              <div class="empty">Character title and pinned badges appear here after search.</div>
+            </div>
+          </div>
         </div>
         <aside class="info">
           <h2 id="char-name">No character selected</h2>
           <dl>
-            <dt>Level</dt><dd id="level">—</dd>
-            <dt>Class</dt><dd id="class">—</dd>
-            <dt>Weapon</dt><dd id="weapon">—</dd>
-            <dt>Armor</dt><dd id="armor">—</dd>
-            <dt>Helm</dt><dd id="helm">—</dd>
-            <dt>Cape</dt><dd id="cape">—</dd>
-            <dt>Pet</dt><dd id="pet">—</dd>
-            <dt>Faction</dt><dd id="faction">—</dd>
-            <dt>Guild</dt><dd id="guild">—</dd>
+            <dt>Level</dt>
+            <dd id="level">—</dd>
+            <dt>Class</dt>
+            <dd id="class">—</dd>
+            <dt>Weapon</dt>
+            <dd id="weapon">—</dd>
+            <dt>Armor</dt>
+            <dd id="armor">—</dd>
+            <dt>Helm</dt>
+            <dd id="helm">—</dd>
+            <dt>Cape</dt>
+            <dd id="cape">—</dd>
+            <dt>Pet</dt>
+            <dd id="pet">—</dd>
+            <dt>Faction</dt>
+            <dd id="faction">—</dd>
+            <dt>Guild</dt>
+            <dd id="guild">—</dd>
           </dl>
         </aside>
       </div>
       <section class="sections">
-      <article class="panel">
-        <div class="panel-head">
-          <h2>Inventory</h2>
-          <div class="panel-tools">
-            <input id="inventory-type" type="hidden" value="">
-            <select class="inventory-filter-mode" id="inventory-filter-mode" aria-label="Filter inventory by"><option value="type">Item type</option><option value="rarity">Item rarity</option></select>
-            <div class="inventory-type-filter" id="inventory-type-filter">
-              <button class="inventory-type-button" id="inventory-type-button" type="button" aria-haspopup="listbox" aria-expanded="false" aria-controls="inventory-type-menu">
-                <span class="inventory-type-current"><img class="aqw-type-icon" id="inventory-type-icon" alt=""><span id="inventory-type-label">All types</span></span>
-                <span class="inventory-type-count" id="inventory-type-count">0</span>
-              </button>
-              <div class="inventory-type-menu" id="inventory-type-menu" role="listbox" aria-label="Inventory category" hidden></div>
+        <article class="panel">
+          <div class="panel-head">
+            <h2>Inventory</h2>
+            <div class="panel-tools">
+              <input id="inventory-type" type="hidden" value="">
+              <select class="inventory-filter-mode" id="inventory-filter-mode" aria-label="Filter inventory by">
+                <option value="type">Item type</option>
+                <option value="rarity">Item rarity</option>
+              </select>
+              <div class="inventory-type-filter" id="inventory-type-filter">
+                <button class="inventory-type-button" id="inventory-type-button" type="button" aria-haspopup="listbox"
+                  aria-expanded="false" aria-controls="inventory-type-menu">
+                  <span class="inventory-type-current"><img class="aqw-type-icon" id="inventory-type-icon" alt=""><span
+                      id="inventory-type-label">All types</span></span>
+                  <span class="inventory-type-count" id="inventory-type-count">0</span>
+                </button>
+                <div class="inventory-type-menu" id="inventory-type-menu" role="listbox" aria-label="Inventory category"
+                  hidden></div>
+              </div>
+              <input id="inventory-filter" placeholder="Filter items" aria-label="Filter inventory">
             </div>
-            <input id="inventory-filter" placeholder="Filter items" aria-label="Filter inventory">
           </div>
-        </div>
-        <div class="count" id="inventory-count"></div>
-        <div class="list" id="inventory-list"><div class="empty">Search for a character to load inventory.</div></div>
-      </article>
-      <article class="panel">
-        <div class="panel-head">
-          <h2>Achievements</h2>
-          <div class="panel-tools">
-            <select id="badge-type" aria-label="Achievement type"><option value="">All badge types</option></select>
-            <input id="badge-filter" placeholder="Filter achievements" aria-label="Filter achievements">
+          <div class="count" id="inventory-count"></div>
+          <div class="list" id="inventory-list">
+            <div class="empty">Search for a character to load inventory.</div>
           </div>
-        </div>
-        <div class="count" id="badge-count"></div>
-        <div class="list" id="badge-list"><div class="empty">Search for a character to load achievements.</div></div>
-      </article>
+        </article>
+        <article class="panel">
+          <div class="panel-head">
+            <h2>Achievements</h2>
+            <div class="panel-tools">
+              <select id="badge-type" aria-label="Achievement type">
+                <option value="">All badge types</option>
+              </select>
+              <input id="badge-filter" placeholder="Filter achievements" aria-label="Filter achievements">
+            </div>
+          </div>
+          <div class="count" id="badge-count"></div>
+          <div class="list" id="badge-list">
+            <div class="empty">Search for a character to load achievements.</div>
+          </div>
+        </article>
       </section>
       <article class="panel preview-panel" id="item-preview-panel" hidden>
         <div class="panel-head">
@@ -206,532 +152,23 @@
               <div class="preview-art-images" id="preview-art-images"></div>
               <div class="empty" id="preview-art-message">Choose Preview on an inventory item.</div>
             </div>
-            <a class="preview-wiki-link" id="preview-wiki-link" href="#" target="_blank" rel="noopener">Open item wiki</a>
+            <a class="preview-wiki-link" id="preview-wiki-link" href="#" target="_blank" rel="noopener">Open item
+              wiki</a>
           </div>
           <div class="preview-details">
             <h3 id="preview-name">Choose an inventory item</h3>
-            <div class="preview-meta"><span id="preview-type">Type</span><span id="preview-rarity">Rarity</span><span id="preview-quantity">Quantity</span></div>
+            <div class="preview-meta"><span id="preview-type">Type</span><span id="preview-rarity">Rarity</span><span
+                id="preview-quantity">Quantity</span></div>
             <p id="preview-location">Location: Not listed on the Wiki.</p>
             <p id="preview-message">The public AQW Wiki image is looked up only when you preview an item.</p>
           </div>
         </div>
       </article>
     </section>
-    <footer>Public CharPage data is loaded through the local read-only proxy. Ruffle and AQW character art require internet access.</footer>
+    <footer>Public CharPage data is loaded through the local read-only proxy. Ruffle and AQW character art require
+      internet access.</footer>
   </main>
-  <script>
-    const $ = id => document.getElementById(id);
-    const state = { inventory:[], filteredInventory:[], badges:[], filteredBadges:[], inventoryType:"", inventoryRarity:"", inventoryFilterMode:"type", inventoryMenuView:"root", rarityLoadState:"idle", rarityLoadDone:0, rarityLoadTotal:0, inventoryFrame:0, badgeFrame:0, inventoryWindowKey:"", badgeWindowKey:"", previewRequest:0, previewCache:new Map(), previewPending:new Map(), hoverRequest:0, hoverTimer:0, hoverX:0, hoverY:0, characterPlayerData:null, characterPlayer:null, characterReady:false, rendererRequest:0, staticTimer:0, animationEnabled:false };
-    const text = (id, value) => { $(id).textContent = value || "—"; };
-    async function api(path) {
-      const endpoint = location.protocol === "file:" ? `http://127.0.0.1:8765${path}` : path;
-      let response;
-      try {
-        response = await fetch(endpoint);
-      } catch (error) {
-        if (error instanceof TypeError) {
-          throw new Error("Could not connect to the local CharPage server. Close this page and start Run_CharPage_Viewer.bat so the viewer and its data server launch together.");
-        }
-        throw error;
-      }
-      const body = await response.json();
-      if (!response.ok) throw new Error(body.error || `Request failed (${response.status})`);
-      return body;
-    }
-    function setStatus(message, error=false) { $("status").textContent=message; $("status").classList.toggle("error",error); }
-    function installPauseOverlayHider(player) {
-      const hideOverlay=()=>{
-        const root=player.shadowRoot;
-        if(!root) return;
-        let style=root.getElementById("aqw-pause-overlay-style");
-        if(!style) {
-          style=document.createElement("style");
-          style.id="aqw-pause-overlay-style";
-          style.textContent="#play_button,#play-button,[id*=play_button],[id*=play-button]{display:none!important;opacity:0!important;visibility:hidden!important;pointer-events:none!important}";
-          root.append(style);
-        }
-        root.querySelectorAll("#play_button,#play-button,[id*=play_button],[id*=play-button]").forEach(node=>{node.style.setProperty("display","none","important");node.style.setProperty("opacity","0","important");node.style.setProperty("visibility","hidden","important");node.style.setProperty("pointer-events","none","important");});
-      };
-      hideOverlay();
-      if(player.shadowRoot&&!player._aqwOverlayObserver) {
-        player._aqwOverlayObserver=new MutationObserver(hideOverlay);
-        player._aqwOverlayObserver.observe(player.shadowRoot,{childList:true,subtree:true});
-      }
-    }
-    function mountPlayer(flashvars, rendererUrl) {
-      state.characterPlayerData={flashvars,rendererUrl};
-      renderCharacterPlayer();
-    }
-    async function renderCharacterPlayer() {
-      if(!state.characterPlayerData) return;
-      clearTimeout(state.staticTimer);
-      const request=++state.rendererRequest, host=$("player"), previous=state.characterPlayer;
-      if(previous) {
-        try{const oldApi=previous.ruffle();oldApi.suspend();oldApi.traceObserver=null;}catch{}
-        try{previous._aqwOverlayObserver?.disconnect();previous._aqwOverlayObserver=null;}catch{}
-      }
-      host.replaceChildren();
-      state.characterPlayer=null; state.characterReady=false;
-      const {flashvars,rendererUrl}=state.characterPlayerData;
-      const selected=$("renderer-select").value;
-      const label=$("renderer-select").selectedOptions[0]?.textContent||"Auto";
-      const player=window.RufflePlayer.newest().createPlayer();
-      state.characterPlayer=player;
-      installPauseOverlayHider(player);
-      state.characterReady=false;
-      player.setAttribute("aria-label","AQW character preview");
-      host.append(player);
-      $("renderer-status").textContent=`Loading character with ${label}…`;
-      try {
-        const options={url:rendererUrl,parameters:new URLSearchParams(flashvars),allowScriptAccess:true};
-        if(selected) options.preferredRenderer=selected;
-        await player.ruffle().load(options);
-        if(request!==state.rendererRequest) return;
-        state.characterReady=true;
-        if(state.animationEnabled) {
-          player.ruffle().resume();
-          $("renderer-status").textContent=`Character loaded · ${label} · animation on · high quality`;
-        } else {
-          $("renderer-status").textContent="Character loaded · preparing paused preview…";
-          state.staticTimer=setTimeout(()=>{
-            if(request!==state.rendererRequest||state.characterPlayer!==player||state.animationEnabled) return;
-            try{player.ruffle().suspend();installPauseOverlayHider(player);}catch{}
-            $("renderer-status").textContent=selected==="webgl"
-              ? "Static preview · WebGL may be faster, but can change bitmap colors and blend effects. Try Auto or WGPU-WebGL for art fidelity."
-              : selected==="canvas"
-                ? "Static preview · Canvas fallback requested. WebView2 may still use GPU for compositing."
-                : `Static preview · ${label} · high quality`;
-          },1800);
-        }
-      } catch(error) {
-        if(request!==state.rendererRequest) return;
-        $("renderer-status").textContent=`${label} could not load: ${error.message||"renderer error"}`;
-        setStatus("The selected Ruffle renderer failed to load. Choose Auto or another renderer.",true);
-      }
-    }
-    $("animation-button").addEventListener("click",()=>{
-      state.animationEnabled=!state.animationEnabled;
-      const enabled=state.animationEnabled, player=state.characterPlayer;
-      clearTimeout(state.staticTimer);
-      $("animation-button").textContent=enabled?"Pause animation":"Play animation";
-      $("animation-button").setAttribute("aria-pressed",String(enabled));
-      if(!player||!state.characterReady) {
-        $("renderer-status").textContent=enabled?"Animation enabled · it will start after the character loads.":"Animation paused · the preview will settle to a static frame after loading.";
-        return;
-      }
-      try{const api=player.ruffle();if(enabled)api.resume();else{api.suspend();installPauseOverlayHider(player);}}catch{}
-      $("renderer-status").textContent=enabled?"Character animation on · high quality · 60 fps":"Static character preview · animation paused";
-    });
-    function mountBadgeTitle(character) {
-      const host=$("badge-title-player"); host.replaceChildren();
-      const pinned=(character.pinnedBadges||[]).slice(0,6);
-      const values={charName:character.name||character.parameters.strName||"",charTitle:character.title||"",badgeCount:String(pinned.length)};
-      pinned.forEach((badge,index)=>{values[`badge${index}`]=localArtworkSource(badge.image);});
-      const object=document.createElement("object");
-      object.type="application/x-shockwave-flash"; object.data="/CharPage_BadgeTitle.swf"; object.width="550"; object.height="140";
-      const params=document.createElement("param"); params.name="FlashVars"; params.value=new URLSearchParams(values).toString(); object.append(params);
-      host.append(object);
-    }
-    function itemIconKey(type) {
-      const t=String(type||"").toLowerCase();
-      // Keep CharPage Misc/Grounds separate from housing Floor Items.
-      if(t==="misc"||t.includes("floor")||t.includes("ground")||t.includes("house item")) return "flooritem";
-      if(t==="item"||t.includes("misc item")||t.includes("use item")||t.includes("potion")||t.includes("consumable")) return "item";
-      if(t.includes("class")) return "class";
-      if(t.includes("armor")) return "armor";
-      if(t.includes("cape")) return "cape";
-      if(t.includes("helm")||t.includes("helmet")) return "helm";
-      if(t.includes("pet")) return "pet";
-      if(t.includes("house")) return "house";
-      if(t.includes("wall")) return "wallitem";
-      if(t.includes("necklace")) return "item";
-      for(const weapon of ["axe","bow","dagger","gun","mace","polearm","staff","sword"]) if(t.includes(weapon)) return weapon;
-      if(t.includes("scythe")) return "polearm";
-      if(t.includes("gauntlet")) return "mace";
-      if(t.includes("wand")) return "staff";
-      if(t.includes("weapon")) return "sword";
-      return "item";
-    }
-    function aqwTypeIconUrl(type) {
-      return `https://www.aq.com/images/Icons/item/${itemIconKey(type)}.gif`;
-    }
-    function makeTypeIcon(type, className="aqw-type-icon") {
-      const icon=document.createElement("img"); icon.className=className; icon.src=aqwTypeIconUrl(type); icon.alt=""; icon.loading="lazy"; icon.decoding="async"; icon.referrerPolicy="no-referrer";
-      return icon;
-    }
-    function isClassItem(item) { return String(item.strType||"").toLowerCase().includes("class"); }
-    function isWeaponType(type) { return /weapon|axe|bow|dagger|gun|handgun|rifle|mace|polearm|staff|sword|wand|whip|scythe|gauntlet/i.test(String(type||"")); }
-    function itemTypeCategory(type) {
-      const t=String(type||"").trim().toLowerCase();
-      if(t.includes("class")) return {key:"classes",label:"Classes",icon:"class",order:0};
-      if(t.includes("helm")||t.includes("helmet")) return {key:"helmets",label:"Helmets & Hoods",icon:"helm",order:1};
-      if(t.includes("armor")) return {key:"armor",label:"Armors",icon:"armor",order:2};
-      if(t.includes("cape")||t.includes("back item")||t.includes("cloak")) return {key:"capes",label:"Capes & Back Items",icon:"cape",order:3};
-      if(isWeaponType(type)) return {key:"weapons",label:"Weapons",icon:itemIconKey(type),order:4};
-      if(t==="misc"||t.includes("ground")) return {key:"grounds",label:"Ground Items",icon:"flooritem",order:5};
-      if(t.includes("necklace")) return {key:"necklaces",label:"Necklaces",icon:"item",order:6};
-      if(t.includes("pet")) return {key:"pets",label:"Pets",icon:"pet",order:7};
-      if(t.includes("house")&&!t.includes("house item")) return {key:"houses",label:"Houses",icon:"house",order:8};
-      if(t.includes("floor")||t.includes("house item")) return {key:"floor-items",label:"Floor Items",icon:"flooritem",order:9};
-      if(t.includes("wall")) return {key:"wall-items",label:"Wall Items",icon:"wallitem",order:10};
-      if(t==="item"||t.includes("misc item")||t.includes("use item")||t.includes("potion")||t.includes("consumable")) return {key:"items",label:"Items",icon:"item",order:11};
-      if(t.includes("enhancement")) return {key:"enhancements",label:"Enhancements",icon:"item",order:12};
-      return {key:`other:${t||"unknown"}`,label:String(type||"Other"),icon:itemIconKey(type),order:100};
-    }
-    function makeFilterOption(menu,label,value,count,iconType,{action="select",selected=false,disabled=false}={}) {
-      const option=document.createElement("button"); option.type="button"; option.className="inventory-type-option"; option.dataset.value=value; option.dataset.action=action; option.setAttribute("role","option"); option.setAttribute("aria-selected",String(selected)); option.disabled=disabled;
-      const optionLabel=document.createElement("span"); optionLabel.className="inventory-type-option-label";
-      if(iconType) optionLabel.append(makeTypeIcon(iconType));
-      const name=document.createElement("span"); name.textContent=label; optionLabel.append(name);
-      const amount=document.createElement("span"); amount.className="inventory-type-count"; amount.textContent=String(count); amount.setAttribute("aria-label",`${count} items`);
-      option.append(optionLabel,amount); menu.append(option); return option;
-    }
-    function refreshInventoryFilterMenu() {
-      const menu=$("inventory-type-menu"); menu.replaceChildren();
-      const typeCounts=new Map(), rarityCounts=new Map();
-      for(const item of state.inventory) {
-        const type=String(item.strType||"");
-        if(type) typeCounts.set(type,(typeCounts.get(type)||0)+1);
-        if(!isClassItem(item)&&item.rarity) rarityCounts.set(item.rarity,(rarityCounts.get(item.rarity)||0)+1);
-      }
-      let choices=[], activeLabel="All types", activeCount=state.inventory.length, activeIconType="item";
-      if(state.inventoryFilterMode==="rarity") {
-        const nonClasses=state.inventory.filter(item=>!isClassItem(item));
-        choices=[{label:"All rarities",value:"",count:nonClasses.length,icon:"item"},...[...rarityCounts].sort(([a],[b])=>a.localeCompare(b)).map(([value,count])=>({label:value,value,count,icon:"item"}))];
-        if(state.rarityLoadState==="complete") {
-          const notListed=nonClasses.filter(item=>!item.rarity).length;
-          if(notListed) choices.push({label:"Not listed",value:"__notlisted__",count:notListed,icon:"item"});
-        }
-        const active=choices.find(choice=>choice.value===state.inventoryRarity)||choices[0];
-        if(!choices.some(choice=>choice.value===state.inventoryRarity)) state.inventoryRarity="";
-        activeLabel=active?.label||"All rarities"; activeCount=active?.count||0; activeIconType=active?.icon||"item";
-        for(const choice of choices) makeFilterOption(menu,choice.label,choice.value,choice.count,choice.icon,{selected:choice.value===state.inventoryRarity});
-        if(state.rarityLoadState==="loading") {
-          const progress=document.createElement("button"); progress.type="button"; progress.className="inventory-type-option"; progress.disabled=true; progress.textContent=`Loading Wiki rarities · ${state.rarityLoadDone}/${state.rarityLoadTotal}`; menu.append(progress);
-        }
-      } else {
-        const weapons=[...typeCounts].filter(([type])=>isWeaponType(type));
-        const categoryCounts=new Map();
-        for(const [type,count] of typeCounts) {
-          if(isWeaponType(type)) continue;
-          const category=itemTypeCategory(type), current=categoryCounts.get(category.key);
-          if(current) current.count+=count;
-          else categoryCounts.set(category.key,{...category,count});
-        }
-        const categories=[...categoryCounts.values()].sort((a,b)=>a.order-b.order||a.label.localeCompare(b.label));
-        if(state.inventoryMenuView==="weapons") {
-          makeFilterOption(menu,"‹ All item types","",state.inventory.length,"item",{action:"back"});
-          const allWeapons=weapons.reduce((total,[,count])=>total+count,0);
-          choices=[{label:"All weapons",value:"__weapons__",count:allWeapons,icon:"sword"},...weapons.sort(([a],[b])=>a.localeCompare(b)).map(([value,count])=>({label:value,value,count,icon:value}))];
-          const active=choices.find(choice=>choice.value===state.inventoryType)||choices[0];
-          activeLabel=active?.label||"All weapons"; activeCount=active?.count||0; activeIconType=active?.icon||"sword";
-          for(const choice of choices) makeFilterOption(menu,choice.label,choice.value,choice.count,choice.icon,{selected:choice.value===state.inventoryType});
-        } else {
-          const weaponCount=weapons.reduce((total,[,count])=>total+count,0);
-          choices=[{label:"All types",value:"",count:state.inventory.length,icon:"item",order:-1},...categories.map(category=>({label:category.label,value:`cat:${category.key}`,count:category.count,icon:category.icon,order:category.order}))];
-          if(weaponCount) choices.push({label:"Weapons ›",value:"__weapons__",count:weaponCount,icon:"sword",action:"submenu",order:4});
-          choices.sort((a,b)=>a.order-b.order||a.label.localeCompare(b.label));
-          const weaponCategoryActive=state.inventoryType==="__weapons__"||weapons.some(([type])=>type===state.inventoryType);
-          if(!weaponCategoryActive&&!choices.some(choice=>choice.value===state.inventoryType)) state.inventoryType="";
-          const activeWeapon=weapons.find(([type])=>type===state.inventoryType);
-          const active=state.inventoryType==="__weapons__"?{label:"Weapons",count:weaponCount,icon:"sword"}:activeWeapon?{label:`Weapons: ${activeWeapon[0]}`,count:activeWeapon[1],icon:activeWeapon[0]}:choices.find(choice=>choice.value===state.inventoryType)||choices[0];
-          activeLabel=active.label; activeCount=active.count; activeIconType=active.icon;
-          for(const choice of choices) makeFilterOption(menu,choice.label,choice.value,choice.count,choice.icon,{action:choice.action||"select",selected:choice.value===state.inventoryType||choice.value==="__weapons__"&&Boolean(activeWeapon)});
-        }
-      }
-      const activeIcon=$("inventory-type-icon"); activeIcon.style.visibility="visible"; activeIcon.src=aqwTypeIconUrl(activeIconType); activeIcon.onerror=()=>{activeIcon.style.visibility="hidden";};
-      $("inventory-type-label").textContent=activeLabel;
-      $("inventory-type-count").textContent=String(activeCount);
-      $("inventory-type").value=state.inventoryFilterMode==="type"?state.inventoryType:state.inventoryRarity;
-      for(const img of menu.querySelectorAll("img")) img.addEventListener("error",()=>{img.style.visibility="hidden";},{once:true});
-    }
-    async function ensureInventoryRarities() {
-      if(state.rarityLoadState==="loading"||state.rarityLoadState==="complete") return;
-      const generation=state.rarityLoadGeneration=(state.rarityLoadGeneration||0)+1;
-      const pending=state.inventory.filter(item=>!isClassItem(item)&&!item.rarityLoaded);
-      state.rarityLoadState="loading"; state.rarityLoadDone=0; state.rarityLoadTotal=pending.length;
-      refreshInventoryFilterMenu(); renderInventory();
-      let next=0;
-      const worker=async()=>{
-        while(next<pending.length&&generation===state.rarityLoadGeneration) {
-          const item=pending[next++];
-          try { const preview=await getItemArtwork(item); item.rarity=String(preview.rarity||"").trim(); item.rarityLoaded=true; }
-          catch { item.rarity=""; item.rarityLoaded=true; }
-          if(generation!==state.rarityLoadGeneration) break;
-          state.rarityLoadDone++;
-          if(state.rarityLoadDone%12===0||state.rarityLoadDone===state.rarityLoadTotal) {
-            refreshInventoryFilterMenu();
-            if(state.inventoryFilterMode==="rarity") renderInventory();
-          }
-        }
-      };
-      await Promise.all(Array.from({length:4},()=>worker()));
-      if(generation!==state.rarityLoadGeneration) return;
-      state.rarityLoadState="complete"; refreshInventoryFilterMenu(); renderInventory();
-    }
-    function classRank(item) {
-      if(!String(item.strType||"").toLowerCase().includes("class")) return "";
-      const raw=item.intRank ?? item.intClassRank ?? item.iRank ?? item.Rank ?? item.rank ?? item.intLevel;
-      const rank=Number(raw);
-      if(Number.isFinite(rank)&&rank>0) return `Rank ${Math.min(10,Math.floor(rank))}`;
-      const count=Number(item.intCount);
-      if(Number.isFinite(count)&&count>=1&&count<=10) return `Rank ${Math.floor(count)}`;
-      if(Number.isFinite(count)&&count>10){
-        const thresholds=[0,900,3600,10000,22500,44100,78400,129600,202500,302500];
-        let classRank=1;
-        for(let i=1;i<thresholds.length;i++) if(count>=thresholds[i]) classRank=i+1;
-        return `Rank ${classRank}`;
-      }
-      return "Rank 1";
-    }
-    function renderInventory() {
-      const query=$("inventory-filter").value.trim().toLowerCase();
-      const kind=state.inventoryType;
-      state.filteredInventory=state.inventory.filter(item=>{
-        const typeMatch=state.inventoryFilterMode!=="type"||!kind||(kind==="__weapons__"?isWeaponType(item.strType):kind.startsWith("cat:")?`cat:${itemTypeCategory(item.strType).key}`===kind:item.strType===kind);
-        const rarityMatch=state.inventoryFilterMode!=="rarity"||!state.inventoryRarity||(!isClassItem(item)&&(state.inventoryRarity==="__notlisted__"?!item.rarity:item.rarity===state.inventoryRarity));
-        return typeMatch&&rarityMatch&&(!query||String(item.strName).toLowerCase().includes(query));
-      });
-      state.inventoryWindowKey="";
-      const progress=state.rarityLoadState==="loading"&&state.inventoryFilterMode==="rarity"?` · Checking Wiki rarities ${state.rarityLoadDone}/${state.rarityLoadTotal}`:"";
-      $("inventory-count").textContent=`${state.filteredInventory.length} of ${state.inventory.length} items${progress}`;
-      const list=$("inventory-list"); list.scrollTop=0;
-      if(!state.filteredInventory.length){ list.replaceChildren(); list.innerHTML='<div class="empty">No matching items.</div>'; return; }
-      drawInventoryWindow();
-    }
-    function drawInventoryWindow() {
-      const list=$("inventory-list"), rows=state.filteredInventory, rowHeight=36, overscan=10;
-      if(!rows.length){ list.replaceChildren(); return; }
-      const first=Math.max(0,Math.floor(list.scrollTop/rowHeight)-overscan);
-      const count=Math.ceil(Math.max(list.clientHeight,360)/rowHeight)+overscan*2;
-      const last=Math.min(rows.length,first+count);
-      const key=`${first}:${last}:${rows.length}`;
-      if(key===state.inventoryWindowKey) return;
-      state.inventoryWindowKey=key;
-      const fragment=document.createDocumentFragment();
-      if(first){ const spacer=document.createElement("div"); spacer.className="item-spacer"; spacer.style.height=`${first*rowHeight}px`; fragment.append(spacer); }
-      for(let i=first;i<last;i++){
-        const item=rows[i], line=document.createElement("div"); line.className="item";
-        const icon=document.createElement("span"); icon.className="item-icon"; icon.title=item.strType||"Item"; icon.append(makeTypeIcon(item.strType,"")); line.append(icon);
-        const link=document.createElement("a"); link.target="_blank"; link.rel="noopener";
-        link.href="https://aqwwiki.wikidot.com/"+encodeURIComponent(String(item.strName).replace(/[ '\\:;]/g,"-"));
-        link.textContent=item.strName; line.append(link);
-        const amount=Number(item.intCount); const qty=Number.isFinite(amount)?Math.max(1,Math.floor(amount)):1;
-        const rank=classRank(item), isClass=String(item.strType||"").toLowerCase().includes("class");
-        const extras=isClass?[rank]:[`x ${qty}`];
-        if(!isClass&&item.rarity) extras.push(item.rarity);
-        if(item.bCoins) extras.push("AC"); if(item.bUpgrade) extras.push("Member");
-        const tag=document.createElement("span"); tag.className="tag"; tag.textContent=extras.join(" · "); line.append(tag);
-        const preview=document.createElement("button"); preview.type="button"; preview.className="item-preview-btn"; preview.textContent="Preview"; preview.dataset.index=String(i); preview.setAttribute("aria-label",`Preview ${item.strName}`); line.append(preview);
-        fragment.append(line);
-      }
-      if(last<rows.length){ const spacer=document.createElement("div"); spacer.className="item-spacer"; spacer.style.height=`${(rows.length-last)*rowHeight}px`; fragment.append(spacer); }
-      list.replaceChildren(fragment);
-    }
-    function renderBadges() {
-      const query=$("badge-filter").value.trim().toLowerCase();
-      const kind=$("badge-type").value;
-      state.filteredBadges=state.badges.filter(x=>(!kind||x.sCategory===kind)&&`${x.sTitle} ${x.sDesc} ${x.sCategory}`.toLowerCase().includes(query));
-      state.badgeWindowKey="";
-      $("badge-count").textContent=`${state.filteredBadges.length} of ${state.badges.length} achievements`;
-      const list=$("badge-list"); list.scrollTop=0;
-      if(!state.filteredBadges.length){ list.replaceChildren(); list.innerHTML='<div class="empty">No matching achievements.</div>'; return; }
-      drawBadgeWindow();
-    }
-    function drawBadgeWindow() {
-      const list=$("badge-list"), rows=state.filteredBadges, rowHeight=84, overscan=8;
-      if(!rows.length){ list.replaceChildren(); return; }
-      const first=Math.max(0,Math.floor(list.scrollTop/rowHeight)-overscan);
-      const count=Math.ceil(Math.max(list.clientHeight,420)/rowHeight)+overscan*2;
-      const last=Math.min(rows.length,first+count), fragment=document.createDocumentFragment();
-      const key=`${first}:${last}:${rows.length}`;
-      if(key===state.badgeWindowKey) return;
-      state.badgeWindowKey=key;
-      if(first){ const spacer=document.createElement("div"); spacer.className="item-spacer"; spacer.style.height=`${first*rowHeight}px`; fragment.append(spacer); }
-      for(let i=first;i<last;i++){
-        const badge=rows[i], entry=document.createElement("div"); entry.className="badge";
-        const img=document.createElement("img");
-        if(/^[a-z0-9_.-]+$/i.test(badge.sFileName||"")) img.src="https://game.aq.com/game/gamefiles/badges/"+badge.sFileName;
-        img.alt=""; img.loading="lazy"; img.decoding="async";
-        const body=document.createElement("div"), title=document.createElement("strong"), kind=document.createElement("div"), desc=document.createElement("p");
-        title.textContent=badge.sTitle; kind.className="badge-kind"; kind.textContent=badge.sCategory||"Achievement"; desc.textContent=badge.sDesc||"";
-        body.append(title,kind,desc); entry.append(img,body); fragment.append(entry);
-      }
-      if(last<rows.length){ const spacer=document.createElement("div"); spacer.className="item-spacer"; spacer.style.height=`${(rows.length-last)*rowHeight}px`; fragment.append(spacer); }
-      list.replaceChildren(fragment);
-    }
-    function localArtworkSource(source) {
-      return "/api/item-image?url="+encodeURIComponent(source);
-    }
-    async function getItemArtwork(item) {
-      const key=`${item.strName}|${item.strType||""}`;
-      let cached=state.previewCache.get(key);
-      if(cached){state.previewCache.delete(key);state.previewCache.set(key,cached);if(!isClassItem(item)){item.rarity=String(cached.rarity||"").trim();item.rarityLoaded=true;}return cached;}
-      let pending=state.previewPending.get(key);
-      if(!pending){pending=api("/api/item-preview?name="+encodeURIComponent(item.strName)+"&type="+encodeURIComponent(item.strType||""));state.previewPending.set(key,pending);}
-      try {
-        const preview=await pending;
-        if(!isClassItem(item)) { item.rarity=String(preview.rarity||"").trim(); item.rarityLoaded=true; }
-        if(!state.previewCache.has(key)){state.previewCache.set(key,preview);while(state.previewCache.size>96)state.previewCache.delete(state.previewCache.keys().next().value);}
-        return preview;
-      } finally {if(state.previewPending.get(key)===pending)state.previewPending.delete(key);}
-    }
-    function previewArtworks(preview,item) {
-      if(Array.isArray(preview.artworks)&&preview.artworks.length) return preview.artworks;
-      const images=preview.images?.length?preview.images:(preview.image?[preview.image]:[]);
-      const gendered=/class|armor/i.test(String(item.strType||""))&&images.length>1;
-      return images.map((url,index)=>({url,gender:gendered?(index===0?"Male":"Female"):""}));
-    }
-    function appendPreviewArtwork(container,artwork,item,{hover=false}={}) {
-      const card=document.createElement("div"); card.className=hover?"hover-preview-card":"preview-art-card";
-      if(artwork.gender) { const gender=document.createElement("span"); gender.className=hover?"hover-preview-gender":"preview-art-gender"; gender.textContent=artwork.gender; card.append(gender); }
-      const image=document.createElement("img"); image.alt=artwork.gender?`${item.strName} — ${artwork.gender}`:item.strName; image.decoding="async"; image.loading=hover?"lazy":"eager";
-      const source=artwork.url||artwork.image||""; image.src=localArtworkSource(source);
-      image.onerror=()=>{ if(image.src!==source){image.src=source;image.onerror=()=>card.remove();}else card.remove(); };
-      card.append(image); container.append(card);
-    }
-    function removeHoverPreview() { $("hover-preview")?.remove(); }
-    function positionHoverPreview(x,y) {
-      const tip=$("hover-preview"); if(!tip) return;
-      const gap=14, bounds=tip.getBoundingClientRect();
-      const left=x+bounds.width+gap<window.innerWidth?x+gap:Math.max(8,x-bounds.width-gap);
-      const top=Math.min(Math.max(8,y+gap),Math.max(8,window.innerHeight-bounds.height-8));
-      tip.style.left=`${left}px`; tip.style.top=`${top}px`;
-    }
-    async function showHoverPreview(item) {
-      const request=++state.hoverRequest;
-      removeHoverPreview();
-      try {
-        const preview=await getItemArtwork(item);
-        const artworks=previewArtworks(preview,item);
-        if(request!==state.hoverRequest||!artworks.length) return;
-        const tip=document.createElement("div"); tip.id="hover-preview"; tip.className="hover-preview";
-        const title=document.createElement("strong"); title.textContent=item.strName; tip.append(title);
-        const images=document.createElement("div"); images.className="hover-preview-images";
-        for(const artwork of artworks.slice(0,2)) appendPreviewArtwork(images,artwork,item,{hover:true});
-        tip.append(images); document.body.append(tip); positionHoverPreview(state.hoverX,state.hoverY);
-      } catch { /* No hover popup if the wiki has no preview art. */ }
-    }
-    async function showItemPreview(item) {
-      const panel=$("item-preview-panel"), artImages=$("preview-art-images"), message=$("preview-art-message");
-      clearTimeout(state.hoverTimer); state.hoverRequest++; removeHoverPreview();
-      const request=++state.previewRequest;
-      const isClass=String(item.strType||"").toLowerCase().includes("class");
-      const count=Number(item.intCount); const quantity=Number.isFinite(count)?Math.max(1,Math.floor(count)):1;
-      panel.hidden=false;
-      $("preview-name").textContent=item.strName||"Item";
-      $("preview-type").textContent=`Type: ${item.strType||"Item"}`;
-      $("preview-rarity").textContent=`Rarity: ${isClass?"Not applicable":item.rarityLoaded?(item.rarity||"Not listed"):"Loading from Wiki…"}`;
-      $("preview-quantity").textContent=isClass?classRank(item):`x ${quantity}`;
-      $("preview-location").textContent="Location: Looking up on AQW Wiki…";
-      $("preview-message").textContent="Looking for the item's public artwork…";
-      $("preview-wiki-link").href="https://aqwwiki.wikidot.com/"+encodeURIComponent(String(item.strName).trim().toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,""));
-      artImages.replaceChildren(); message.hidden=false; message.textContent="Loading item art…";
-      panel.scrollIntoView({behavior:"auto",block:"nearest"});
-      try {
-        const preview=await getItemArtwork(item);
-        if(request!==state.previewRequest) return;
-        const artworks=previewArtworks(preview,item);
-        $("preview-rarity").textContent=`Rarity: ${isClass?"Not applicable":item.rarity||"Not listed"}`;
-        $("preview-location").textContent=`Location: ${String(preview.location||"").trim()||"Not listed on the Wiki."}`;
-        if(state.inventoryFilterMode==="rarity"&&!isClass) { refreshInventoryFilterMenu(); renderInventory(); }
-        $("preview-message").textContent=artworks.length?"Public item artwork loaded.":"No public item artwork was found; item details and wiki link are still available.";
-        if(artworks.length){
-          message.hidden=true;
-          for(const artwork of artworks.slice(0,2)) appendPreviewArtwork(artImages,artwork,item);
-          artImages.classList.toggle("has-genders",artworks.some(artwork=>artwork.gender));
-        } else message.textContent="No public item artwork found.";
-        if(preview.wiki) $("preview-wiki-link").href=preview.wiki;
-      } catch(error) {
-        if(request!==state.previewRequest) return;
-        $("preview-message").textContent=error.message||"Could not load this item preview.";
-        message.textContent="Preview artwork unavailable.";
-      }
-    }
-    function fillInfo(character) {
-      const p=character.parameters;
-      text("char-name",p.strName||character.name); text("level",p.intLevel||p.level);
-      text("class",p.strClassName); text("weapon",p.strCustWeaponName||p.strWeaponName);
-      text("armor",p.strCustArmorName||p.strArmorName); text("helm",p.strCustHelmName||p.strHelmName);
-      text("cape",p.strCustCapeName||p.strCapeName); text("pet",p.strPetName);
-      text("faction",p.strFaction); text("guild",p.guild);
-      document.title=`${p.strName||character.name} — AQW CharPage`;
-    }
-    async function search(name) {
-      if(!name.trim()) return;
-      state.rarityLoadGeneration=(state.rarityLoadGeneration||0)+1;
-      state.rarityLoadState="idle";
-      $("search").disabled=true; setStatus(`Looking up ${name.trim()}…`);
-      try {
-        const character=await api("/api/character?name="+encodeURIComponent(name.trim()));
-        fillInfo(character); mountPlayer(character.flashvars,character.renderer); mountBadgeTitle(character); $("name").value=character.name;
-        const [inventory,badges]=await Promise.all([
-          api("/api/inventory?ccid="+character.ccid), api("/api/badges?ccid="+character.ccid)
-        ]);
-        state.rarityLoadGeneration=(state.rarityLoadGeneration||0)+1;
-        state.rarityLoadState="idle"; state.rarityLoadDone=0; state.rarityLoadTotal=0; state.inventoryRarity=""; state.inventoryMenuView="root";
-        state.inventory=inventory; state.badges=badges;
-        if(state.inventoryType.startsWith("cat:")&&!inventory.some(item=>`cat:${itemTypeCategory(item.strType).key}`===state.inventoryType)||state.inventoryType&&!state.inventoryType.startsWith("cat:")&&state.inventoryType!=="__weapons__"&&!inventory.some(item=>item.strType===state.inventoryType)) state.inventoryType="";
-        refreshInventoryFilterMenu();
-        const badgeSelect=$("badge-type"), previousBadge=badgeSelect.value;
-        badgeSelect.replaceChildren(new Option("All badge types",""));
-        for(const kind of [...new Set(badges.map(x=>x.sCategory).filter(Boolean))]) badgeSelect.add(new Option(kind,kind));
-        if([...badgeSelect.options].some(x=>x.value===previousBadge)) badgeSelect.value=previousBadge;
-        renderInventory(); renderBadges();
-        if(state.inventoryFilterMode==="rarity") ensureInventoryRarities();
-        setStatus(`Showing ${character.name} · ${inventory.length} inventory items · ${badges.length} achievements`);
-      } catch(error) {
-        setStatus(error.message||"Could not load that character.",true);
-      } finally { $("search").disabled=false; }
-    }
-    $("search-form").addEventListener("submit",event=>{event.preventDefault(); search($("name").value);});
-    try {
-      const savedRenderer=localStorage.getItem("aqw-charpage-renderer");
-      if([...$("renderer-select").options].some(option=>option.value===savedRenderer)) $("renderer-select").value=savedRenderer;
-    } catch {}
-    $("renderer-select").addEventListener("change",()=>{
-      try{localStorage.setItem("aqw-charpage-renderer",$("renderer-select").value);}catch{}
-      if(state.characterPlayerData) renderCharacterPlayer();
-      else $("renderer-status").textContent="Renderer saved · it will apply when you load a character.";
-    });
-    $("inventory-list").addEventListener("click",event=>{const button=event.target.closest(".item-preview-btn");if(!button)return;const item=state.filteredInventory[Number(button.dataset.index)];if(item)showItemPreview(item);});
-    $("inventory-list").addEventListener("pointerover",event=>{const row=event.target.closest(".item");if(!row||row.contains(event.relatedTarget))return;const item=state.filteredInventory[Number(row.querySelector(".item-preview-btn")?.dataset.index)];if(!item)return;clearTimeout(state.hoverTimer);state.hoverItem=item;state.hoverX=event.clientX;state.hoverY=event.clientY;state.hoverTimer=setTimeout(()=>showHoverPreview(item),220);});
-    $("inventory-list").addEventListener("pointerout",event=>{const row=event.target.closest(".item");if(!row||row.contains(event.relatedTarget))return;clearTimeout(state.hoverTimer);state.hoverRequest++;removeHoverPreview();});
-    $("inventory-list").addEventListener("scroll",()=>{state.hoverRequest++;removeHoverPreview();if(state.inventoryFrame)return;state.inventoryFrame=requestAnimationFrame(()=>{state.inventoryFrame=0;drawInventoryWindow();});},{passive:true});
-    $("close-preview").addEventListener("click",()=>{state.previewRequest++;$("preview-art-images").replaceChildren();$("item-preview-panel").hidden=true;});
-    $("badge-list").addEventListener("scroll",()=>{if(state.badgeFrame)return;state.badgeFrame=requestAnimationFrame(()=>{state.badgeFrame=0;drawBadgeWindow();});},{passive:true});
-    let inventoryFilterTimer=0;
-    $("inventory-filter").addEventListener("input",()=>{clearTimeout(inventoryFilterTimer);inventoryFilterTimer=setTimeout(renderInventory,120);});
-    $("inventory-type-button").addEventListener("click",()=>{
-      const menu=$("inventory-type-menu"), open=menu.hidden;
-      if(open) refreshInventoryFilterMenu();
-      menu.hidden=!open; $("inventory-type-button").setAttribute("aria-expanded",String(open));
-      if(open) menu.querySelector('[aria-selected="true"]')?.focus();
-    });
-    $("inventory-type-menu").addEventListener("click",event=>{
-      const option=event.target.closest(".inventory-type-option"); if(!option)return;
-      if(option.dataset.action==="submenu") { state.inventoryMenuView="weapons"; refreshInventoryFilterMenu(); $("inventory-type-menu").querySelector('[aria-selected="true"]')?.focus(); return; }
-      if(option.dataset.action==="back") { state.inventoryMenuView="root"; refreshInventoryFilterMenu(); $("inventory-type-menu").querySelector('[aria-selected="true"]')?.focus(); return; }
-      if(state.inventoryFilterMode==="type") { state.inventoryType=option.dataset.value||""; state.inventoryMenuView="root"; }
-      else state.inventoryRarity=option.dataset.value||"";
-      $("inventory-type-menu").hidden=true; $("inventory-type-button").setAttribute("aria-expanded","false");
-      refreshInventoryFilterMenu(); renderInventory(); $("inventory-type-button").focus();
-    });
-    $("inventory-type-menu").addEventListener("keydown",event=>{
-      const options=[...$("inventory-type-menu").querySelectorAll(".inventory-type-option")], index=options.indexOf(event.target.closest(".inventory-type-option"));
-      if(event.key==="Escape") { $("inventory-type-menu").hidden=true; $("inventory-type-button").setAttribute("aria-expanded","false"); $("inventory-type-button").focus(); }
-      else if(event.key==="ArrowDown"||event.key==="ArrowUp") { event.preventDefault(); options[(index+(event.key==="ArrowDown"?1:-1)+options.length)%options.length]?.focus(); }
-    });
-    document.addEventListener("pointerdown",event=>{if(!$("inventory-type-filter").contains(event.target)){ $("inventory-type-menu").hidden=true; $("inventory-type-button").setAttribute("aria-expanded","false"); }});
-    $("inventory-filter-mode").addEventListener("change",()=>{
-      state.inventoryFilterMode=$("inventory-filter-mode").value; state.inventoryMenuView="root";
-      refreshInventoryFilterMenu(); renderInventory();
-      if(state.inventoryFilterMode==="rarity") ensureInventoryRarities();
-    });
-    $("badge-type").addEventListener("change",renderBadges);
-    let badgeFilterTimer=0;
-    $("badge-filter").addEventListener("input",()=>{clearTimeout(badgeFilterTimer);badgeFilterTimer=setTimeout(renderBadges,120);});
-  </script>
+  <script src="scripts/CharacterPage.js"></script>
 </body>
-</html>
 
+</html>

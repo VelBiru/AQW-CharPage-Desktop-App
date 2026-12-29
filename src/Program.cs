@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Net;
 using System.Net.Http;
 using System.Net.Sockets;
+using System.Text.Json;
 using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.WinForms;
 
@@ -27,6 +28,10 @@ internal sealed class CharPageWindow : Form
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
         "AQWCharPageDesktop",
         "charpage_server.log");
+    private readonly string _windowPlacementPath = Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+        "AQWCharPageDesktop",
+        "window-placement.json");
 
     private void LogServer(string message)
     {
@@ -48,10 +53,64 @@ internal sealed class CharPageWindow : Form
         MinimumSize = new Size(1080, 760);
         ClientSize = new Size(1360, 920);
         BackColor = Color.FromArgb(21, 17, 29);
+        RestoreWindowPlacement();
         Controls.Add(_webView);
         Shown += OnShownAsync;
+        FormClosing += (_, _) => SaveWindowPlacement();
         FormClosed += OnClosed;
     }
+
+    private void RestoreWindowPlacement()
+    {
+        try
+        {
+            if (!File.Exists(_windowPlacementPath))
+                return;
+
+            var placement = JsonSerializer.Deserialize<WindowPlacement>(File.ReadAllText(_windowPlacementPath));
+            if (placement is null || placement.Width < MinimumSize.Width || placement.Height < MinimumSize.Height)
+                return;
+
+            var bounds = new Rectangle(placement.X, placement.Y, placement.Width, placement.Height);
+            var screen = Screen.AllScreens.FirstOrDefault(candidate => candidate.WorkingArea.IntersectsWith(bounds));
+            if (screen is null)
+                return;
+
+            var workArea = screen.WorkingArea;
+            var width = Math.Min(placement.Width, Math.Max(MinimumSize.Width, workArea.Width));
+            var height = Math.Min(placement.Height, Math.Max(MinimumSize.Height, workArea.Height));
+            var x = Math.Clamp(placement.X, workArea.Left, Math.Max(workArea.Left, workArea.Right - width));
+            var y = Math.Clamp(placement.Y, workArea.Top, Math.Max(workArea.Top, workArea.Bottom - height));
+            StartPosition = FormStartPosition.Manual;
+            Bounds = new Rectangle(x, y, width, height);
+            if (placement.Maximized)
+                WindowState = FormWindowState.Maximized;
+        }
+        catch
+        {
+            // Ignore invalid or unreadable saved window placement and use the default size.
+        }
+    }
+
+    private void SaveWindowPlacement()
+    {
+        try
+        {
+            var bounds = WindowState == FormWindowState.Normal ? Bounds : RestoreBounds;
+            if (bounds.Width < MinimumSize.Width || bounds.Height < MinimumSize.Height)
+                return;
+
+            Directory.CreateDirectory(Path.GetDirectoryName(_windowPlacementPath)!);
+            var placement = new WindowPlacement(bounds.X, bounds.Y, bounds.Width, bounds.Height, WindowState == FormWindowState.Maximized);
+            File.WriteAllText(_windowPlacementPath, JsonSerializer.Serialize(placement));
+        }
+        catch
+        {
+            // A settings write failure should not prevent the window from closing.
+        }
+    }
+
+    private sealed record WindowPlacement(int X, int Y, int Width, int Height, bool Maximized);
 
     private async void OnShownAsync(object? sender, EventArgs e)
     {
