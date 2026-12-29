@@ -13,8 +13,7 @@
 <body>
   <header>
     <div class="header-center">
-      <div class="brand">AdventureQuest Worlds</div>
-      <h1>Character Page</h1>
+      <img class="brand-logo" src="assets/Header.png" alt="AdventureQuest Worlds — AQW Character Page">
       <form id="search-form">
         <input id="name" name="name" maxlength="25" value="" placeholder="Character name" autocomplete="off"
           aria-label="Character name" list="character-history-list">
@@ -52,6 +51,23 @@
         <option value="canvas">CPU test · Canvas fallback</option>
       </select>
       <span id="renderer-status" role="status">Auto chooses the best renderer supported by WebView2.</span>
+      <label for="theme-select">Color theme</label>
+      <select id="theme-select" aria-label="Color theme">
+        <optgroup label="Dark">
+          <option value="aqw-violet">AQW Violet</option>
+          <option value="midnight-blue">Midnight Blue</option>
+          <option value="forest-dusk">Forest Dusk</option>
+          <option value="crimson-night">Crimson Night</option>
+        </optgroup>
+        <optgroup label="Light">
+          <option value="warm-ivory">Warm Ivory</option>
+          <option value="arctic-white">Arctic White</option>
+          <option value="rose-paper">Rose Paper</option>
+          <option value="mint-paper">Mint Paper</option>
+        </optgroup>
+      </select>
+      <button id="clear-history-cache" class="settings-action" type="button">Clear search history &amp; cache</button>
+      <span id="settings-status" role="status" aria-live="polite"></span>
     </div>
   </dialog>
   <main>

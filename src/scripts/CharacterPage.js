@@ -74,11 +74,12 @@ state.characterQueue = readNameList("aqw-charpage-character-queue");
   return body;
 }
     function saveViewerPreferences() {
-      const preferences = { characterHistory: state.characterHistory.slice(0, 20), characterQueue: state.characterQueue.slice(0, 100), renderer: $("renderer-select").value };
+      const preferences = { characterHistory: state.characterHistory.slice(0, 20), characterQueue: state.characterQueue.slice(0, 100), renderer: $("renderer-select").value, theme: $("theme-select").value };
       try {
         localStorage.setItem("aqw-charpage-character-history", JSON.stringify(preferences.characterHistory));
         localStorage.setItem("aqw-charpage-character-queue", JSON.stringify(preferences.characterQueue));
         localStorage.setItem("aqw-charpage-renderer", preferences.renderer);
+        localStorage.setItem("aqw-charpage-theme", preferences.theme);
       } catch { }
       preferencesWrite = preferencesWrite.catch(() => { }).then(() => api("/api/preferences", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(preferences) })).catch(() => { });
     }
@@ -89,12 +90,16 @@ state.characterQueue = readNameList("aqw-charpage-character-queue");
         state.characterHistory = normalizeNameList(saved.characterHistory, 20);
         state.characterQueue = normalizeNameList(saved.characterQueue, 100);
         if ([...$("renderer-select").options].some(option => option.value === saved.renderer)) $("renderer-select").value = saved.renderer;
+        if ([...$("theme-select").options].some(option => option.value === saved.theme)) $("theme-select").value = saved.theme;
       } else {
         try {
           const savedRenderer = localStorage.getItem("aqw-charpage-renderer");
           if ([...$("renderer-select").options].some(option => option.value === savedRenderer)) $("renderer-select").value = savedRenderer;
+          const savedTheme = localStorage.getItem("aqw-charpage-theme");
+          if ([...$("theme-select").options].some(option => option.value === savedTheme)) $("theme-select").value = savedTheme;
         } catch { }
       }
+      document.body.dataset.theme = $("theme-select").value || "aqw-violet";
       renderCharacterHistory(); renderCharacterQueue();
     }
     const preferencesReady = initializeViewerPreferences();
@@ -399,27 +404,38 @@ function renderBadges() {
   drawBadgeWindow();
 }
 function drawBadgeWindow() {
-  const list = $("badge-list"), rows = state.filteredBadges, rowHeight = 84, overscan = 8;
+  const list = $("badge-list"), rows = state.filteredBadges, rowHeight = 164, overscan = 3;
   if (!rows.length) { list.replaceChildren(); return; }
+  const columns = window.matchMedia("(max-width: 580px)").matches ? 2 : 4;
+  const rowCount = Math.ceil(rows.length / columns);
   const first = Math.max(0, Math.floor(list.scrollTop / rowHeight) - overscan);
   const count = Math.ceil(Math.max(list.clientHeight, 420) / rowHeight) + overscan * 2;
-  const last = Math.min(rows.length, first + count), fragment = document.createDocumentFragment();
-  const key = `${first}:${last}:${rows.length}`;
+  const last = Math.min(rowCount, first + count), fragment = document.createDocumentFragment();
+  const key = `${first}:${last}:${rows.length}:${columns}`;
   if (key === state.badgeWindowKey) return;
   state.badgeWindowKey = key;
+  list.classList.add("badge-grid-list");
   if (first) { const spacer = document.createElement("div"); spacer.className = "item-spacer"; spacer.style.height = `${first * rowHeight}px`; fragment.append(spacer); }
-  for (let i = first; i < last; i++) {
+  for (let row = first; row < last; row++) {
+    const gridRow = document.createElement("div"); gridRow.className = "badge-grid-row";
+    for (let i = row * columns; i < Math.min(rows.length, (row + 1) * columns); i++) {
     const badge = rows[i], entry = document.createElement("div"); entry.className = "badge";
+    entry.tabIndex = 0;
+    entry.setAttribute("aria-label", `${badge.sTitle || "Achievement"}, ${badge.sCategory || "Achievement"}. ${badge.sDesc || "No description available."}`);
     const img = document.createElement("img");
     if (/^[a-z0-9_.-]+$/i.test(badge.sFileName || "")) img.src = "https://game.aq.com/game/gamefiles/badges/" + badge.sFileName;
     img.alt = ""; img.loading = "lazy"; img.decoding = "async";
     const body = document.createElement("div"), title = document.createElement("strong"), kind = document.createElement("div"), desc = document.createElement("p");
     title.textContent = badge.sTitle; kind.className = "badge-kind"; kind.textContent = badge.sCategory || "Achievement"; desc.textContent = badge.sDesc || "";
-    body.append(title, kind, desc); entry.append(img, body); fragment.append(entry);
+    desc.className = "badge-description";
+    body.append(title, kind, desc); entry.append(img, body); gridRow.append(entry);
+    }
+    fragment.append(gridRow);
   }
-  if (last < rows.length) { const spacer = document.createElement("div"); spacer.className = "item-spacer"; spacer.style.height = `${(rows.length - last) * rowHeight}px`; fragment.append(spacer); }
+  if (last < rowCount) { const spacer = document.createElement("div"); spacer.className = "item-spacer"; spacer.style.height = `${(rowCount - last) * rowHeight}px`; fragment.append(spacer); }
   list.replaceChildren(fragment);
 }
+window.matchMedia("(max-width: 580px)").addEventListener("change", () => { state.badgeWindowKey = ""; drawBadgeWindow(); });
 function localArtworkSource(source) {
   return "/api/item-image?url=" + encodeURIComponent(source);
 }
@@ -588,6 +604,28 @@ $("renderer-select").addEventListener("change", () => {
       saveViewerPreferences();
   if (state.characterPlayerData) renderCharacterPlayer();
   else $("renderer-status").textContent = "Renderer saved · it will apply when you load a character.";
+});
+$("theme-select").addEventListener("change", () => {
+  document.body.dataset.theme = $("theme-select").value || "aqw-violet";
+  $("settings-status").textContent = "Theme applied and saved.";
+  saveViewerPreferences();
+});
+$("clear-history-cache").addEventListener("click", async () => {
+  await preferencesReady;
+  state.characterHistory = [];
+  state.previewCache.clear();
+  state.previewPending.clear();
+  renderCharacterHistory();
+  removeHoverPreview();
+  try { localStorage.removeItem("aqw-charpage-character-history"); } catch { }
+  saveViewerPreferences();
+  try {
+    await api("/api/cache/clear", { method: "POST" });
+    await preferencesWrite;
+    $("settings-status").textContent = "Search history and preview cache cleared.";
+  } catch (error) {
+    $("settings-status").textContent = `Search history cleared; cache clear failed: ${error.message}`;
+  }
 });
     $("settings-open").addEventListener("click", async () => { await preferencesReady; $("settings-dialog").showModal(); });
 $("settings-close").addEventListener("click", () => $("settings-dialog").close());

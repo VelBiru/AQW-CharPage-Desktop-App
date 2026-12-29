@@ -38,7 +38,8 @@ ITEM_PREVIEW_SAVE_TIMER = None
 ITEM_PREVIEW_SAVE_LOCK = threading.Lock()
 VIEWER_PREFERENCES_FILE = Path(os.environ.get("LOCALAPPDATA", str(Path.home() / "AppData" / "Local"))) / "AQWCharPageViewer" / "viewer-preferences.json"
 VIEWER_PREFERENCES_LOCK = threading.Lock()
-VIEWER_PREFERENCES = {"characterHistory": [], "characterQueue": [], "renderer": ""}
+THEME_OPTIONS = {"aqw-violet", "midnight-blue", "forest-dusk", "crimson-night", "warm-ivory", "arctic-white", "rose-paper", "mint-paper"}
+VIEWER_PREFERENCES = {"characterHistory": [], "characterQueue": [], "renderer": "", "theme": "aqw-violet"}
 ITEM_IMAGE_CACHE = OrderedDict()
 ITEM_IMAGE_LOCK = threading.Lock()
 ITEM_IMAGE_CACHE_BYTES = 0
@@ -72,19 +73,20 @@ def _load_item_preview_cache():
 
 def _write_item_preview_cache():
     global ITEM_PREVIEW_SAVE_TIMER
-    with ITEM_PREVIEW_LOCK:
-        ITEM_PREVIEW_SAVE_TIMER = None
-        now = time.time()
-        entries = {
-            key: {"savedAt": ITEM_PREVIEW_CACHE_TIMES.get(key, now), "payload": payload}
-            for key, payload in ITEM_PREVIEW_CACHE.items()
-            if now - ITEM_PREVIEW_CACHE_TIMES.get(key, now) <= ITEM_PREVIEW_CACHE_TTL
-        }
-    if not entries:
-        return
     temporary = ITEM_PREVIEW_CACHE_FILE.with_suffix(".tmp")
     try:
         with ITEM_PREVIEW_SAVE_LOCK:
+            with ITEM_PREVIEW_LOCK:
+                ITEM_PREVIEW_SAVE_TIMER = None
+                now = time.time()
+                entries = {
+                    key: {"savedAt": ITEM_PREVIEW_CACHE_TIMES.get(key, now), "payload": payload}
+                    for key, payload in ITEM_PREVIEW_CACHE.items()
+                    if now - ITEM_PREVIEW_CACHE_TIMES.get(key, now) <= ITEM_PREVIEW_CACHE_TTL
+                }
+            if not entries:
+                ITEM_PREVIEW_CACHE_FILE.unlink(missing_ok=True)
+                return
             ITEM_PREVIEW_CACHE_FILE.parent.mkdir(parents=True, exist_ok=True)
             with temporary.open("w", encoding="utf-8") as cache_file:
                 json.dump(entries, cache_file, ensure_ascii=False, separators=(",", ":"))
@@ -140,6 +142,9 @@ def _load_viewer_preferences():
     renderer = saved.get("renderer", "")
     if renderer in ("", "webgpu", "wgpu-webgl", "webgl", "canvas"):
         VIEWER_PREFERENCES["renderer"] = renderer
+    theme = saved.get("theme", "aqw-violet")
+    if theme in THEME_OPTIONS:
+        VIEWER_PREFERENCES["theme"] = theme
 
 
 def _save_viewer_preferences(saved):
@@ -148,10 +153,14 @@ def _save_viewer_preferences(saved):
     renderer = saved.get("renderer", "")
     if renderer not in ("", "webgpu", "wgpu-webgl", "webgl", "canvas"):
         renderer = ""
+    theme = saved.get("theme", "aqw-violet")
+    if theme not in THEME_OPTIONS:
+        theme = "aqw-violet"
     preferences = {
         "characterHistory": _clean_character_names(saved.get("characterHistory"), 20),
         "characterQueue": _clean_character_names(saved.get("characterQueue"), 100),
         "renderer": renderer,
+        "theme": theme,
     }
     temporary = VIEWER_PREFERENCES_FILE.with_suffix(".tmp")
     try:
@@ -340,6 +349,23 @@ class ViewerHandler(SimpleHTTPRequestHandler):
 
     def do_POST(self):
         path = urllib.parse.urlsplit(self.path).path
+        if path == "/api/cache/clear":
+            global ITEM_IMAGE_CACHE_BYTES, ITEM_PREVIEW_SAVE_TIMER
+            with ITEM_PREVIEW_SAVE_LOCK:
+                with ITEM_PREVIEW_LOCK:
+                    if ITEM_PREVIEW_SAVE_TIMER is not None:
+                        ITEM_PREVIEW_SAVE_TIMER.cancel()
+                        ITEM_PREVIEW_SAVE_TIMER = None
+                    ITEM_PREVIEW_CACHE.clear()
+                    ITEM_PREVIEW_CACHE_TIMES.clear()
+                try:
+                    ITEM_PREVIEW_CACHE_FILE.unlink(missing_ok=True)
+                except OSError:
+                    return self._json(500, {"error": "Could not remove the item preview cache file."})
+            with ITEM_IMAGE_LOCK:
+                ITEM_IMAGE_CACHE.clear()
+                ITEM_IMAGE_CACHE_BYTES = 0
+            return self._json(200, {"cleared": True})
         if path == "/api/preferences":
             try:
                 length = int(self.headers.get("Content-Length", "0"))
@@ -602,6 +628,7 @@ class ViewerHandler(SimpleHTTPRequestHandler):
             "/CharacterPage_Ruffle.html",
             "/CharacterPage.swf",
             "/CharPage_BadgeTitle.swf",
+            "/assets/Header.png",
             "/styles/CharacterPage.css",
             "/scripts/CharacterPage.js",
             "/scripts/ruffle-config.js",

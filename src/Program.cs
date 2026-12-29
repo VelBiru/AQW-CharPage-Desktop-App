@@ -49,6 +49,7 @@ internal sealed class CharPageWindow : Form
     public CharPageWindow()
     {
         Text = "AQW CharPage — Ruffle Desktop";
+        Icon = System.Drawing.Icon.ExtractAssociatedIcon(Application.ExecutablePath) ?? SystemIcons.Application;
         StartPosition = FormStartPosition.CenterScreen;
         MinimumSize = new Size(1080, 760);
         ClientSize = new Size(1360, 920);

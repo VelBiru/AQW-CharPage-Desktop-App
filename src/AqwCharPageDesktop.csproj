@@ -1,10 +1,13 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
-    <TargetFramework>net8.0-windows</TargetFramework>
+    <ApplicationIcon>..\assets\AqwCharpageLogo.ico</ApplicationIcon>
+    <TargetFramework>net10.0-windows</TargetFramework>
     <UseWindowsForms>true</UseWindowsForms>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
+    <!-- The local environment cannot reach NuGet's audit service. Opt in explicitly when online with -p:NuGetAudit=true. -->
+    <NuGetAudit Condition="'$(NuGetAudit)' == ''">false</NuGetAudit>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4314.35" />
@@ -15,5 +18,6 @@
     <Content Include="scripts\ruffle-config.js" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="..\assets\CharacterPage.swf" Link="CharacterPage.swf" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="..\assets\CharPage_BadgeTitle.swf" Link="CharPage_BadgeTitle.swf" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="..\assets\Header.png" Link="assets\Header.png" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>
