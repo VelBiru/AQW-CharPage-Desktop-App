@@ -1,6 +1,9 @@
 const $ = id => document.getElementById(id);
 const state = { inventory: [], filteredInventory: [], badges: [], filteredBadges: [], inventoryType: "", inventoryRarity: "", inventoryFilterMode: "type", inventoryMenuView: "root", rarityLoadState: "idle", rarityLoadDone: 0, rarityLoadTotal: 0, inventoryFrame: 0, badgeFrame: 0, inventoryWindowKey: "", badgeWindowKey: "", previewRequest: 0, previewCache: new Map(), previewPending: new Map(), hoverRequest: 0, hoverTimer: 0, hoverX: 0, hoverY: 0, characterPlayerData: null, characterPlayer: null, characterReady: false, rendererRequest: 0, staticTimer: 0, animationEnabled: false, characterHistory: [], characterQueue: [], queueBusy: false };
-const text = (id, value) => { $(id).textContent = value || "—"; };
+const text = (id, value) => {
+  const element = $(id);
+  if (element) element.textContent = value || "—";
+};
     function normalizeNameList(value, limit = 100) {
       if (!Array.isArray(value)) return [];
       const result = [], seen = new Set();
@@ -200,11 +203,13 @@ function mountBadgeTitle(character) {
 function itemIconKey(type) {
   const t = String(type || "").toLowerCase();
   // Keep CharPage Misc/Grounds separate from housing Floor Items.
-  if (t === "misc" || t.includes("floor") || t.includes("ground") || t.includes("house item")) return "flooritem";
-  if (t === "item" || t.includes("misc item") || t.includes("use item") || t.includes("potion") || t.includes("consumable")) return "item";
+  if (t === "misc" || t.includes("ground")) return "ground";
+  if (t.includes("floor") || t.includes("house item")) return "flooritem";
+  if (t.includes("consumable") || t.includes("potion")) return "consumable";
+  if (t === "item" || t.includes("misc item") || t.includes("use item")) return "item";
   if (t.includes("class")) return "class";
   if (t.includes("armor")) return "armor";
-  if (t.includes("cape")) return "cape";
+  if (t.includes("cape") || t.includes("back item") || t.includes("cloak")) return "cape";
   if (t.includes("helm") || t.includes("helmet")) return "helm";
   if (t.includes("pet")) return "pet";
   if (t.includes("house")) return "house";
@@ -212,13 +217,19 @@ function itemIconKey(type) {
   if (t.includes("necklace")) return "item";
   for (const weapon of ["axe", "bow", "dagger", "gun", "mace", "polearm", "staff", "sword"]) if (t.includes(weapon)) return weapon;
   if (t.includes("scythe")) return "polearm";
-  if (t.includes("gauntlet")) return "mace";
-  if (t.includes("wand")) return "staff";
+  if (t.includes("gauntlet")) return "gauntlet";
+  if (t.includes("wand")) return "wand";
   if (t.includes("weapon")) return "sword";
   return "item";
 }
 function aqwTypeIconUrl(type) {
-  return `https://www.aq.com/images/Icons/item/${itemIconKey(type)}.gif`;
+  const icons = {
+    armor: "Armor", class: "Armor", bow: "Bows", cape: "Cape", item: "Items", consumable: "consumables",
+    dagger: "Daggers", flooritem: "Floor", ground: "Ground", gauntlet: "Maces",
+    gun: "Guns", helm: "Helm", house: "Houses", mace: "Maces", pet: "Pets",
+    polearm: "Polearms", staff: "Staff", sword: "Swords", wallitem: "Walls", wand: "Wands", axe: "Swords"
+  };
+  return `/assets/item-icons/${icons[itemIconKey(type)] || "Items"}.png`;
 }
 function makeTypeIcon(type, className = "aqw-type-icon") {
   const icon = document.createElement("img"); icon.className = className; icon.src = aqwTypeIconUrl(type); icon.alt = ""; icon.loading = "lazy"; icon.decoding = "async"; icon.referrerPolicy = "no-referrer";
@@ -233,13 +244,14 @@ function itemTypeCategory(type) {
   if (t.includes("armor")) return { key: "armor", label: "Armors", icon: "armor", order: 2 };
   if (t.includes("cape") || t.includes("back item") || t.includes("cloak")) return { key: "capes", label: "Capes & Back Items", icon: "cape", order: 3 };
   if (isWeaponType(type)) return { key: "weapons", label: "Weapons", icon: itemIconKey(type), order: 4 };
-  if (t === "misc" || t.includes("ground")) return { key: "grounds", label: "Ground Items", icon: "flooritem", order: 5 };
+  if (t === "misc" || t.includes("ground")) return { key: "grounds", label: "Ground Items", icon: "ground", order: 5 };
   if (t.includes("necklace")) return { key: "necklaces", label: "Necklaces", icon: "item", order: 6 };
   if (t.includes("pet")) return { key: "pets", label: "Pets", icon: "pet", order: 7 };
   if (t.includes("house") && !t.includes("house item")) return { key: "houses", label: "Houses", icon: "house", order: 8 };
   if (t.includes("floor") || t.includes("house item")) return { key: "floor-items", label: "Floor Items", icon: "flooritem", order: 9 };
   if (t.includes("wall")) return { key: "wall-items", label: "Wall Items", icon: "wallitem", order: 10 };
-  if (t === "item" || t.includes("misc item") || t.includes("use item") || t.includes("potion") || t.includes("consumable")) return { key: "items", label: "Items", icon: "item", order: 11 };
+  if (t.includes("potion") || t.includes("consumable")) return { key: "consumables", label: "Consumables", icon: "consumable", order: 11 };
+  if (t === "item" || t.includes("misc item") || t.includes("use item")) return { key: "items", label: "Items", icon: "item", order: 12 };
   if (t.includes("enhancement")) return { key: "enhancements", label: "Enhancements", icon: "item", order: 12 };
   return { key: `other:${t || "unknown"}`, label: String(type || "Other"), icon: itemIconKey(type), order: 100 };
 }
@@ -404,7 +416,7 @@ function renderBadges() {
   drawBadgeWindow();
 }
 function drawBadgeWindow() {
-  const list = $("badge-list"), rows = state.filteredBadges, rowHeight = 164, overscan = 3;
+  const list = $("badge-list"), rows = state.filteredBadges, rowHeight = 188, overscan = 3;
   if (!rows.length) { list.replaceChildren(); return; }
   const columns = window.matchMedia("(max-width: 580px)").matches ? 2 : 4;
   const rowCount = Math.ceil(rows.length / columns);

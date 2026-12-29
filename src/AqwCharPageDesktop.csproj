@@ -19,5 +19,6 @@
     <Content Include="..\assets\CharacterPage.swf" Link="CharacterPage.swf" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="..\assets\CharPage_BadgeTitle.swf" Link="CharPage_BadgeTitle.swf" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="..\assets\Header.png" Link="assets\Header.png" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="..\assets\item-icons\*.png" Link="assets\item-icons\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

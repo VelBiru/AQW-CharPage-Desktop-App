@@ -624,6 +624,8 @@ class ViewerHandler(SimpleHTTPRequestHandler):
 
         if parsed.path == "/":
             self.path = "/CharacterPage_Ruffle.html"
+        elif parsed.path in {f"/assets/item-icons/{icon.name}" for icon in (ROOT / "assets" / "item-icons").glob("*.png")}:
+            pass
         elif parsed.path not in (
             "/CharacterPage_Ruffle.html",
             "/CharacterPage.swf",
