@@ -5,3 +5,5 @@
 *.suo
 /dist/
 /buildcmd/
+/RELEASE_NOTES_1.0.0.md
+/AqwCharpage_v1.0.0.zip
