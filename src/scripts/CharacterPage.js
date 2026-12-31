@@ -222,17 +222,18 @@ function itemIconKey(type) {
   if (t.includes("weapon")) return "sword";
   return "item";
 }
-function aqwTypeIconUrl(type) {
-  const icons = {
+const ITEM_ICON_FILES = {
     armor: "Armor", class: "Armor", bow: "Bows", cape: "Cape", item: "Items", consumable: "consumables",
     dagger: "Daggers", flooritem: "Floor", ground: "Ground", gauntlet: "Maces",
     gun: "Guns", helm: "Helm", house: "Houses", mace: "Maces", pet: "Pets",
     polearm: "Polearms", staff: "Staff", sword: "Swords", wallitem: "Walls", wand: "Wands", axe: "Swords"
-  };
-  return `/assets/item-icons/${icons[itemIconKey(type)] || "Items"}.png`;
+};
+function aqwTypeIconUrl(type) {
+  return `/assets/item-icons/${ITEM_ICON_FILES[itemIconKey(type)] || "Items"}.png`;
 }
 function makeTypeIcon(type, className = "aqw-type-icon") {
   const icon = document.createElement("img"); icon.className = className; icon.src = aqwTypeIconUrl(type); icon.alt = ""; icon.loading = "lazy"; icon.decoding = "async"; icon.referrerPolicy = "no-referrer";
+  icon.onerror = () => { icon.style.visibility = "hidden"; };
   return icon;
 }
 function isClassItem(item) { return String(item.strType || "").toLowerCase().includes("class"); }
@@ -263,17 +264,25 @@ function makeFilterOption(menu, label, value, count, iconType, { action = "selec
   const amount = document.createElement("span"); amount.className = "inventory-type-count"; amount.textContent = String(count); amount.setAttribute("aria-label", `${count} items`);
   option.append(optionLabel, amount); menu.append(option); return option;
 }
+let inventoryCountSource = null, cachedTypeCounts = new Map();
+function inventoryTypeCounts() {
+  if (inventoryCountSource !== state.inventory) {
+    inventoryCountSource = state.inventory;
+    cachedTypeCounts = new Map();
+    for (const item of state.inventory) {
+      const type = String(item.strType || "");
+      if (type) cachedTypeCounts.set(type, (cachedTypeCounts.get(type) || 0) + 1);
+    }
+  }
+  return cachedTypeCounts;
+}
 function refreshInventoryFilterMenu() {
   const menu = $("inventory-type-menu"); menu.replaceChildren();
-  const typeCounts = new Map(), rarityCounts = new Map();
-  for (const item of state.inventory) {
-    const type = String(item.strType || "");
-    if (type) typeCounts.set(type, (typeCounts.get(type) || 0) + 1);
-    if (!isClassItem(item) && item.rarity) rarityCounts.set(item.rarity, (rarityCounts.get(item.rarity) || 0) + 1);
-  }
+  const typeCounts = inventoryTypeCounts(), rarityCounts = new Map();
   let choices = [], activeLabel = "All types", activeCount = state.inventory.length, activeIconType = "item";
   if (state.inventoryFilterMode === "rarity") {
     const nonClasses = state.inventory.filter(item => !isClassItem(item));
+    for (const item of nonClasses) if (item.rarity) rarityCounts.set(item.rarity, (rarityCounts.get(item.rarity) || 0) + 1);
     choices = [{ label: "All rarities", value: "", count: nonClasses.length, icon: "item" }, ...[...rarityCounts].sort(([a], [b]) => a.localeCompare(b)).map(([value, count]) => ({ label: value, value, count, icon: "item" }))];
     if (state.rarityLoadState === "complete") {
       const notListed = nonClasses.filter(item => !item.rarity).length;
@@ -316,11 +325,15 @@ function refreshInventoryFilterMenu() {
       for (const choice of choices) makeFilterOption(menu, choice.label, choice.value, choice.count, choice.icon, { action: choice.action || "select", selected: choice.value === state.inventoryType || choice.value === "__weapons__" && Boolean(activeWeapon) });
     }
   }
-  const activeIcon = $("inventory-type-icon"); activeIcon.style.visibility = "visible"; activeIcon.src = aqwTypeIconUrl(activeIconType); activeIcon.onerror = () => { activeIcon.style.visibility = "hidden"; };
+  const activeIcon = $("inventory-type-icon"), iconUrl = aqwTypeIconUrl(activeIconType);
+  if (activeIcon.getAttribute("src") !== iconUrl) {
+    activeIcon.style.visibility = "visible";
+    activeIcon.onerror = () => { activeIcon.style.visibility = "hidden"; };
+    activeIcon.src = iconUrl;
+  }
   $("inventory-type-label").textContent = activeLabel;
   $("inventory-type-count").textContent = String(activeCount);
   $("inventory-type").value = state.inventoryFilterMode === "type" ? state.inventoryType : state.inventoryRarity;
-  for (const img of menu.querySelectorAll("img")) img.addEventListener("error", () => { img.style.visibility = "hidden"; }, { once: true });
 }
 async function ensureInventoryRarities() {
   if (state.rarityLoadState === "loading" || state.rarityLoadState === "complete") return;
@@ -336,15 +349,16 @@ async function ensureInventoryRarities() {
       catch { item.rarity = ""; item.rarityLoaded = true; }
       if (generation !== state.rarityLoadGeneration) break;
       state.rarityLoadDone++;
-      if (state.rarityLoadDone % 12 === 0 || state.rarityLoadDone === state.rarityLoadTotal) {
+      if (state.inventoryFilterMode === "rarity" && (state.rarityLoadDone % 12 === 0 || state.rarityLoadDone === state.rarityLoadTotal)) {
         refreshInventoryFilterMenu();
-        if (state.inventoryFilterMode === "rarity") renderInventory();
+        renderInventory(false);
       }
     }
   };
   await Promise.all(Array.from({ length: 4 }, () => worker()));
   if (generation !== state.rarityLoadGeneration) return;
-  state.rarityLoadState = "complete"; refreshInventoryFilterMenu(); renderInventory();
+  state.rarityLoadState = "complete";
+  if (state.inventoryFilterMode === "rarity") { refreshInventoryFilterMenu(); renderInventory(false); }
 }
 function classRank(item) {
   if (!String(item.strType || "").toLowerCase().includes("class")) return "";
@@ -361,7 +375,7 @@ function classRank(item) {
   }
   return "Rank 1";
 }
-function renderInventory() {
+function renderInventory(resetScroll = true) {
   const query = $("inventory-filter").value.trim().toLowerCase();
   const kind = state.inventoryType;
   state.filteredInventory = state.inventory.filter(item => {
@@ -369,11 +383,11 @@ function renderInventory() {
     const rarityMatch = state.inventoryFilterMode !== "rarity" || !state.inventoryRarity || (!isClassItem(item) && (state.inventoryRarity === "__notlisted__" ? !item.rarity : item.rarity === state.inventoryRarity));
     return typeMatch && rarityMatch && (!query || String(item.strName).toLowerCase().includes(query));
   });
-  state.inventoryWindowKey = "";
   const progress = state.rarityLoadState === "loading" && state.inventoryFilterMode === "rarity" ? ` · Checking Wiki rarities ${state.rarityLoadDone}/${state.rarityLoadTotal}` : "";
   $("inventory-count").textContent = `${state.filteredInventory.length} of ${state.inventory.length} items${progress}`;
-  const list = $("inventory-list"); list.scrollTop = 0;
-  if (!state.filteredInventory.length) { list.replaceChildren(); list.innerHTML = '<div class="empty">No matching items.</div>'; return; }
+  const list = $("inventory-list");
+  if (resetScroll) list.scrollTop = 0;
+  if (!state.filteredInventory.length) { state.inventoryWindowKey = ""; list.innerHTML = '<div class="empty">No matching items.</div>'; return; }
   drawInventoryWindow();
 }
 function drawInventoryWindow() {
@@ -382,7 +396,8 @@ function drawInventoryWindow() {
   const first = Math.max(0, Math.floor(list.scrollTop / rowHeight) - overscan);
   const count = Math.ceil(Math.max(list.clientHeight, 360) / rowHeight) + overscan * 2;
   const last = Math.min(rows.length, first + count);
-  const key = `${first}:${last}:${rows.length}`;
+  const visible = rows.slice(first, last).map(item => [item.strName, item.strType, item.intCount, item.rarity, item.bCoins, item.bUpgrade, classRank(item)]);
+  const key = `${first}:${last}:${rows.length}:${JSON.stringify(visible)}`;
   if (key === state.inventoryWindowKey) return;
   state.inventoryWindowKey = key;
   const fragment = document.createDocumentFragment();
@@ -409,10 +424,9 @@ function renderBadges() {
   const query = $("badge-filter").value.trim().toLowerCase();
   const kind = $("badge-type").value;
   state.filteredBadges = state.badges.filter(x => (!kind || x.sCategory === kind) && `${x.sTitle} ${x.sDesc} ${x.sCategory}`.toLowerCase().includes(query));
-  state.badgeWindowKey = "";
   $("badge-count").textContent = `${state.filteredBadges.length} of ${state.badges.length} achievements`;
   const list = $("badge-list"); list.scrollTop = 0;
-  if (!state.filteredBadges.length) { list.replaceChildren(); list.innerHTML = '<div class="empty">No matching achievements.</div>'; return; }
+  if (!state.filteredBadges.length) { state.badgeWindowKey = ""; list.innerHTML = '<div class="empty">No matching achievements.</div>'; return; }
   drawBadgeWindow();
 }
 function drawBadgeWindow() {
@@ -423,10 +437,10 @@ function drawBadgeWindow() {
   const first = Math.max(0, Math.floor(list.scrollTop / rowHeight) - overscan);
   const count = Math.ceil(Math.max(list.clientHeight, 420) / rowHeight) + overscan * 2;
   const last = Math.min(rowCount, first + count), fragment = document.createDocumentFragment();
-  const key = `${first}:${last}:${rows.length}:${columns}`;
+  const visible = rows.slice(first * columns, last * columns).map(badge => [badge.sTitle, badge.sCategory, badge.sDesc, badge.sFileName]);
+  const key = `${first}:${last}:${rows.length}:${columns}:${JSON.stringify(visible)}`;
   if (key === state.badgeWindowKey) return;
   state.badgeWindowKey = key;
-  list.classList.add("badge-grid-list");
   if (first) { const spacer = document.createElement("div"); spacer.className = "item-spacer"; spacer.style.height = `${first * rowHeight}px`; fragment.append(spacer); }
   for (let row = first; row < last; row++) {
     const gridRow = document.createElement("div"); gridRow.className = "badge-grid-row";

@@ -598,14 +598,6 @@
       padding: 5px 11px 9px;
     }
 
-    .group-title {
-      margin: 7px 0 4px;
-      padding-bottom: 3px;
-      color: var(--accent);
-      font-size: .91rem;
-      border-bottom: 1px solid var(--border-soft);
-    }
-
     .item {
       height: 36px;
       padding: 0 2px;
@@ -673,40 +665,6 @@
       pointer-events: none;
     }
 
-    .badge {
-      height: 84px;
-      display: grid;
-      grid-template-columns: 52px minmax(0, 1fr);
-      gap: 8px;
-      padding: 7px 2px;
-      border-bottom: 1px solid var(--border-soft);
-      overflow: hidden;
-      contain: layout paint style;
-    }
-
-    .badge img {
-      width: 48px;
-      height: 44px;
-      object-fit: contain;
-      background: var(--field-bg);
-      border-radius: 3px;
-    }
-
-    .badge strong {
-      display: block;
-      color: var(--content-ink);
-    }
-
-    .badge p {
-      margin: 2px 0 0;
-      color: var(--muted);
-      font-size: .82rem;
-      display: -webkit-box;
-      -webkit-box-orient: vertical;
-      -webkit-line-clamp: 2;
-      overflow: hidden;
-    }
-
     .badge-kind {
       color: var(--gold);
       font-size: .72rem;
@@ -733,7 +691,7 @@
       border-radius: 6px;
       background: var(--surface-alt);
       text-align: center;
-      contain: none;
+      overflow: hidden;
     }
 
     .badge-grid-row .badge img {
@@ -741,9 +699,14 @@
       height: 96px;
       flex: none;
       margin-bottom: 10px;
+      object-fit: contain;
+      background: var(--field-bg);
+      border-radius: 3px;
     }
 
     .badge-grid-row .badge strong {
+      display: block;
+      color: var(--content-ink);
       font-size: .8rem;
       line-height: 1.2;
       overflow-wrap: anywhere;
