@@ -45,7 +45,14 @@ The executable and supporting files are in `src/bin/Release/net10.0-windows/`.
 - `src/Program.cs` — Windows Forms and WebView2 host
 - `src/charpage_server.py` — local data server and cache
 - `src/CharacterPage_Ruffle.html` — dashboard markup
-- `src/scripts/CharacterPage.js` — dashboard behavior
+- `src/scripts/core.js` — shared state and API helpers
+- `src/scripts/character.js` — character search and rendering
+- `src/scripts/grouped-list.js` — grouped virtual list layout
+- `src/scripts/inventory.js` — inventory filters and rows
+- `src/scripts/achievements.js` — achievement grid
+- `src/scripts/previews.js` — item and hover previews
+- `src/scripts/preferences.js` — settings, history, and queue
+- `src/scripts/app.js` — dashboard startup
 - `src/styles/CharacterPage.css` — dashboard styles and themes
 - `src/CharPage_BadgeTitle_MainTimeline.as` — badge and title SWF source
 - `assets/` — application artwork, SWFs, and item category icons
