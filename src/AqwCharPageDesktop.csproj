@@ -14,8 +14,7 @@
     <Content Include="charpage_server.py" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="CharacterPage_Ruffle.html" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="styles\CharacterPage.css" CopyToOutputDirectory="PreserveNewest" />
-    <Content Include="scripts\CharacterPage.js" CopyToOutputDirectory="PreserveNewest" />
-    <Content Include="scripts\ruffle-config.js" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="scripts\*.js" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="..\assets\CharacterPage.swf" Link="CharacterPage.swf" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="..\assets\CharPage_BadgeTitle.swf" Link="CharPage_BadgeTitle.swf" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="..\assets\Header.png" Link="assets\Header.png" CopyToOutputDirectory="PreserveNewest" />

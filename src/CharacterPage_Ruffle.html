@@ -26,16 +26,66 @@
       <div id="status" role="status">Enter a character name to load its page.</div>
       <details class="character-queue" id="character-queue">
         <summary>Character name queue <span class="queue-count" id="character-queue-count">0</span></summary>
-        <div class="queue-tools">
-          <input id="character-queue-name" maxlength="25" placeholder="Add a character name" aria-label="Character name to queue">
-          <button id="character-queue-add" type="button">Add name</button>
-          <button id="character-queue-next" type="button" disabled>Search next</button>
+        <div id="queue-inline-slot">
+          <div class="queue-dialog-body" id="character-queue-body">
+            <div class="queue-tools">
+              <input id="character-queue-name" maxlength="25" placeholder="Add a character name" aria-label="Character name to queue">
+              <button class="queue-open" id="character-queue-open" type="button">Open in modal</button>
+              <button id="character-queue-add" type="button">Add name</button>
+              <button id="character-queue-next" type="button" disabled>Search next</button>
+              <span class="queue-help">
+                <button class="queue-help-icon" type="button" aria-label="Queue help" aria-describedby="queue-help-text">i</button>
+                <span class="queue-help-text" id="queue-help-text" role="tooltip">
+                  Select a name to search it. Right-click a name to rename it.<br>
+                  Add names here, then use Search next to open them in order.
+                </span>
+              </span>
+            </div>
+            <p id="queue-status" class="queue-status" role="status" aria-live="polite"></p>
+            <ul id="character-queue-list"></ul>
+            <div class="queue-context-menu" id="queue-context-menu" hidden>
+              <button id="queue-rename" type="button">Rename</button>
+            </div>
+            <form class="queue-rename-form" id="queue-rename-form" hidden>
+              <label for="queue-rename-name">Rename character</label>
+              <input id="queue-rename-name" maxlength="25" required>
+              <button type="submit">Save name</button>
+              <button id="queue-rename-cancel" type="button">Cancel</button>
+            </form>
+          </div>
         </div>
-        <ul id="character-queue-list"></ul>
       </details>
     </div>
   </header>
-  <button class="settings-fab" id="settings-open" type="button" aria-label="Open settings" title="Settings">⚙</button>
+  <dialog class="queue-dialog" id="character-queue-dialog" aria-labelledby="queue-title">
+    <div class="settings-dialog-head">
+      <h2 id="queue-title">Character name queue</h2>
+      <button class="settings-close" id="character-queue-close" type="button" aria-label="Close character queue">×</button>
+    </div>
+    <div id="queue-modal-slot"></div>
+  </dialog>
+  <div class="floating-actions" id="floating-actions">
+    <div class="floating-action-menu" id="floating-action-menu" hidden>
+      <button id="about-open" type="button">About</button>
+      <button id="settings-open" type="button">Settings</button>
+    </div>
+    <button class="settings-fab" id="actions-toggle" type="button" aria-label="Open actions"
+      aria-expanded="false" aria-controls="floating-action-menu">⚙</button>
+  </div>
+  <dialog class="settings-dialog" id="about-dialog" aria-labelledby="about-title">
+    <div class="settings-dialog-head">
+      <h2 id="about-title">About</h2>
+      <button class="settings-close" id="about-close" type="button" aria-label="Close About">×</button>
+    </div>
+    <div class="settings-dialog-body about-body">
+      <strong>AQW CharPage Desktop</strong>
+      <span class="about-version">Version 1.4.0 · Development</span>
+      <p>A lightweight Windows desktop app for viewing public AdventureQuest Worlds character pages, built with Ruffle and WebView2.</p>
+      <br>
+      <p>Created by VelBiru — check out the GitHub link below for more info!</p>
+      <a href="https://github.com/VelBiru/AQW-CharPage-Desktop-App" target="_blank" rel="noopener">Project on GitHub</a>
+    </div>
+  </dialog>
   <dialog class="settings-dialog" id="settings-dialog" aria-labelledby="settings-title">
     <div class="settings-dialog-head">
       <h2 id="settings-title">Settings</h2>
@@ -111,9 +161,10 @@
         </aside>
       </div>
       <section class="sections">
-        <article class="panel">
+        <article class="panel" id="inventory-panel">
           <div class="panel-head">
             <h2>Inventory</h2>
+            <button class="panel-toggle" type="button" aria-expanded="true" aria-controls="inventory-content">Collapse</button>
             <div class="panel-tools">
               <input id="inventory-type" type="hidden" value="">
               <select class="inventory-filter-mode" id="inventory-filter-mode" aria-label="Filter inventory by">
@@ -133,14 +184,17 @@
               <input id="inventory-filter" placeholder="Filter items" aria-label="Filter inventory">
             </div>
           </div>
-          <div class="count" id="inventory-count"></div>
-          <div class="list" id="inventory-list">
-            <div class="empty">Search for a character to load inventory.</div>
+          <div class="panel-content" id="inventory-content">
+            <div class="count" id="inventory-count"></div>
+            <div class="list" id="inventory-list">
+              <div class="empty">Search for a character to load inventory.</div>
+            </div>
           </div>
         </article>
-        <article class="panel">
+        <article class="panel" id="achievement-panel">
           <div class="panel-head">
             <h2>Achievements</h2>
+            <button class="panel-toggle" type="button" aria-expanded="true" aria-controls="achievement-content">Collapse</button>
             <div class="panel-tools">
               <select id="badge-type" aria-label="Achievement type">
                 <option value="">All badge types</option>
@@ -148,9 +202,11 @@
               <input id="badge-filter" placeholder="Filter achievements" aria-label="Filter achievements">
             </div>
           </div>
-          <div class="count" id="badge-count"></div>
-          <div class="list" id="badge-list">
-            <div class="empty">Search for a character to load achievements.</div>
+          <div class="panel-content" id="achievement-content">
+            <div class="count" id="badge-count"></div>
+            <div class="list" id="badge-list">
+              <div class="empty">Search for a character to load achievements.</div>
+            </div>
           </div>
         </article>
       </section>
@@ -183,7 +239,14 @@
     <footer>Public CharPage data is loaded through the local read-only proxy. Ruffle and AQW character art require
       internet access.</footer>
   </main>
-  <script src="scripts/CharacterPage.js"></script>
+  <script src="scripts/core.js"></script>
+  <script src="scripts/preferences.js"></script>
+  <script src="scripts/character.js"></script>
+  <script src="scripts/grouped-list.js"></script>
+  <script src="scripts/inventory.js"></script>
+  <script src="scripts/achievements.js"></script>
+  <script src="scripts/previews.js"></script>
+  <script src="scripts/app.js"></script>
 </body>
 
 </html>

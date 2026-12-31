@@ -632,7 +632,14 @@ class ViewerHandler(SimpleHTTPRequestHandler):
             "/CharPage_BadgeTitle.swf",
             "/assets/Header.png",
             "/styles/CharacterPage.css",
-            "/scripts/CharacterPage.js",
+            "/scripts/core.js",
+            "/scripts/preferences.js",
+            "/scripts/character.js",
+            "/scripts/grouped-list.js",
+            "/scripts/inventory.js",
+            "/scripts/achievements.js",
+            "/scripts/previews.js",
+            "/scripts/app.js",
             "/scripts/ruffle-config.js",
         ):
             return self._json(404, {"error": "Not found."})
