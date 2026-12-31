@@ -1,34 +1,53 @@
 # AQW CharPage Desktop for Ruffle
 
-A small Windows desktop viewer for public AQW character pages. It embeds Ruffle in a WebView2 window and presents a responsive character preview, pinned badges, title, inventory, achievements, and item preview in one dashboard.
+A Windows desktop viewer for public AdventureQuest Worlds character pages. View character artwork, titles, pinned badges, inventory, achievements, and item previews in one dashboard.
 
-The character title and featured badges come from the public CharPage profile card and render in `CharPage_BadgeTitle.swf`. The original character renderer remains a separate SWF. The companion SWF's ActionScript source is in `src/CharPage_BadgeTitle_MainTimeline.as`.
+## Download and run
 
-Inventory rows support hover previews and a Preview button that opens the closable item panel. Class and armor previews show separate, labeled Male and Female artwork when the Wiki provides both. The preview panel scales to the artwork while preserving its full aspect ratio and includes the Wiki location when listed. The viewer looks up public item artwork and rarity on AQW Wiki on demand, then caches results for the session. Wiki links open in the system default browser.
+1. Download the latest release ZIP from [GitHub Releases](https://github.com/VelBiru/AQW-CharPage-Desktop-App/releases).
+2. Extract the entire ZIP to a folder.
+3. Run `AqwCharPageDesktop.exe` from that folder.
 
-Settings include eight saved color themes (four dark and four light). The clear history and cache action removes recent character searches and the saved item-preview and artwork caches while keeping the character queue and rendering choice.
+Keep the accompanying files and folders together.
 
-The inventory filter can switch between item type and item rarity. Item types include a nested Weapons menu with weapon categories; Ground Items, Houses, Floor Items, and Wall Items stay separate. Category counts and AQW's official item type icons from `aq.com` appear in the filter. Achievement categories show their own counts. Rarity metadata is read from AQW Wiki only when rarity filtering is selected, and class items are excluded because they have no item rarity. Four bounded lookups run at once, and Wiki preview metadata is cached locally for 30 days so repeat loads can reuse it. These lookups and icons need an internet connection.
+### Requirements
 
-For lower-powered laptops, the inventory and achievement lists render only the visible rows, hover previews wait briefly before fetching and reuse shared requests, and image data is held in a bounded 32 MiB server cache. Character art uses high quality and 60 fps when animation is enabled. Animation starts paused: after the character finishes loading, Ruffle suspends its timeline and scripts so the preview stays on a static frame. The Play animation / Pause animation button sits above the character preview; its large built-in pause overlay is hidden so it does not cover the artwork. Renderer options live in the floating Settings dialog; changing the selection reloads the current character. The window size and position are restored when the app reopens. Recent character searches and a persistent character name queue help switch between requested pages. WGPU-WebGL and Auto are recommended when AQW bitmap colors and blend effects need to match closely; plain WebGL can be faster but may render some artwork differently. Closing the desktop window requests shutdown of its own local data server and no longer kills the entire child process tree.
+- Windows
+- .NET 10 Desktop Runtime
+- Python 3
+- Microsoft Edge WebView2 Runtime
+- Internet access for AQW data, Ruffle, and item previews
 
-## Build the desktop app
+## Features
 
-1. Install the .NET 10 SDK, Python 3, and Microsoft Edge WebView2 Runtime.
-2. Run `Build_Desktop_GUI.bat`. It builds and starts the app.
-3. Each build gets a fresh `dist/Build-<timestamp>/` folder with its executable, server, HTML, and SWF files. This prevents a running copy from locking the next build's executable.
+- Search public characters and save recent names or a character queue.
+- View character artwork, title, and pinned badges with Ruffle.
+- Browse inventory with category icons, type and rarity filters, and hover or click previews.
+- Browse achievements in a grid with descriptions on hover or keyboard focus.
+- Preview item artwork and Wiki locations when available. Class and armor previews can show male and female artwork.
+- Choose a renderer, pause or play animation, and select from eight color themes in Settings.
+- Clear search history and cached previews while preserving the queue and settings.
 
-Internet access is needed for public CharPage data, Ruffle WebAssembly, and AQW character and badge art. The viewer does not request or store an AQW account password.
+The viewer uses public character data and does not request an AQW account password. Wiki links open in your default browser.
+
+## Build from source
+
+Install the .NET 10 SDK and the runtime requirements above, then run from the repository root.
+
+```powershell
+dotnet build src/AqwCharPageDesktop.csproj -c Release
+```
+
+The executable and supporting files are in `src/bin/Release/net10.0-windows/`.
 
 ## Source layout
 
-- `src/Program.cs`: Windows desktop window and WebView2 host.
-- `src/charpage_server.py`: loopback-only proxy for public CharPage data and app assets.
-- `src/CharacterPage_Ruffle.html`: dashboard markup.
-- `src/styles/CharacterPage.css`: dashboard and responsive layout styles.
-- `src/scripts/CharacterPage.js`: search, inventory, achievements, preview, and settings behavior.
-- `src/scripts/ruffle-config.js`: Ruffle player defaults.
-- `src/CharPage_BadgeTitle_MainTimeline.as`: companion SWF timeline source.
-- `assets/CharacterPage.swf`: AQW character renderer.
-- `assets/CharPage_BadgeTitle.swf`: companion SWF for the name, title, and featured badge strip.
+- `src/Program.cs` — Windows Forms and WebView2 host
+- `src/charpage_server.py` — local data server and cache
+- `src/CharacterPage_Ruffle.html` — dashboard markup
+- `src/scripts/CharacterPage.js` — dashboard behavior
+- `src/styles/CharacterPage.css` — dashboard styles and themes
+- `src/CharPage_BadgeTitle_MainTimeline.as` — badge and title SWF source
+- `assets/` — application artwork, SWFs, and item category icons
 
+See [CHANGELOG.md](CHANGELOG.md) for changes.
