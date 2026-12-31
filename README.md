@@ -44,7 +44,7 @@ The executable and supporting files are in `src/bin/Release/net10.0-windows/`.
 
 - `src/Program.cs` — Windows Forms and WebView2 host
 - `src/charpage_server.py` — local data server and cache
-- `src/CharacterPage_Ruffle.html` — dashboard markup
+- `src/pages/CharacterPage_Ruffle.html` — dashboard markup
 - `src/scripts/core.js` — shared state and API helpers
 - `src/scripts/character.js` — character search and rendering
 - `src/scripts/grouped-list.js` — grouped virtual list layout
