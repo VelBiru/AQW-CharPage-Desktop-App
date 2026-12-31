@@ -132,6 +132,8 @@
       cursor: pointer;
       color: var(--accent-soft);
       user-select: none;
+      font-size: 1rem;
+      font-weight: 700;
     }
 
     .queue-count {
@@ -143,6 +145,7 @@
       background: var(--surface-alt);
       text-align: center;
       font-variant-numeric: tabular-nums;
+      font-weight: 850;
     }
 
     .queue-tools {
@@ -522,6 +525,58 @@
       box-shadow: 0 5px 18px #0009;
     }
 
+    .floating-actions {
+      position: fixed;
+      right: 16px;
+      bottom: 16px;
+      z-index: 2500;
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      gap: 8px;
+    }
+
+    .floating-actions .settings-fab {
+      position: static;
+    }
+
+    .floating-action-menu {
+      display: flex;
+      flex-direction: column;
+      align-items: stretch;
+      gap: 6px;
+    }
+
+    .floating-action-menu[hidden] {
+      display: none;
+    }
+
+    .floating-action-menu button {
+      padding: 8px 14px;
+      border-radius: 24px;
+      box-shadow: 0 5px 18px #0009;
+    }
+
+    .about-body p {
+      margin: 0;
+      color: var(--muted);
+    }
+
+    .about-body a {
+      color: var(--accent);
+    }
+
+    .about-version {
+      justify-self: start;
+      padding: 3px 8px;
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      background: var(--surface-alt);
+      color: var(--accent);
+      font-size: .8rem;
+      font-weight: 700;
+    }
+
     .settings-dialog {
       width: min(440px, calc(100vw - 32px));
       max-width: none;
@@ -585,9 +640,234 @@
     }
 
     @media (max-width:580px) {
+      .floating-actions {
+        right: 10px;
+        bottom: 10px;
+      }
+
       .settings-fab {
         right: 10px;
         bottom: 10px;
+      }
+    }
+
+    .queue-open {
+      padding: 5px 10px;
+      font-size: .8rem;
+    }
+
+    .queue-dialog .queue-open {
+      display: none;
+    }
+
+    .queue-help {
+      position: relative;
+      display: inline-flex;
+      align-items: center;
+    }
+
+    .queue-help .queue-help-icon {
+      width: 24px;
+      height: 24px;
+      padding: 0;
+      border-radius: 50%;
+      background: var(--surface-alt);
+      color: var(--accent);
+      font-size: .85rem;
+      font-weight: 800;
+      line-height: 1;
+    }
+
+    .queue-help-text {
+      position: absolute;
+      z-index: 10;
+      top: calc(100% + 6px);
+      right: 0;
+      display: none;
+      width: min(340px, 75vw);
+      padding: 8px 10px;
+      border: 1px solid var(--line);
+      border-radius: 5px;
+      background: var(--panel);
+      color: var(--ink);
+      box-shadow: 0 6px 18px #0008;
+      font-size: .82rem;
+      font-weight: 400;
+      text-align: left;
+    }
+
+    .queue-help:hover .queue-help-text,
+    .queue-help:focus-within .queue-help-text {
+      display: block;
+    }
+
+    .queue-dialog {
+      position: fixed;
+      inset: 0;
+      width: min(760px, calc(100vw - 32px));
+      height: min(70vh, 620px);
+      max-width: none;
+      max-height: calc(100vh - 32px);
+      margin: auto;
+      padding: 0;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      color: var(--ink);
+      background: var(--panel);
+      box-shadow: 0 14px 44px #000b;
+    }
+
+    .queue-dialog[open] {
+      display: flex;
+      flex-direction: column;
+    }
+
+    .queue-dialog::backdrop {
+      background: #08060bb8;
+    }
+
+    .queue-dialog #queue-modal-slot, .queue-dialog .queue-dialog-body {
+      display: flex;
+      flex: 1;
+      flex-direction: column;
+      min-height: 0;
+    }
+
+    .queue-dialog .queue-dialog-body {
+      padding: clamp(12px, 2vw, 28px);
+    }
+
+    .character-queue .queue-dialog-body {
+      padding: 6px 0;
+    }
+
+    .queue-tools {
+      align-items: center;
+      flex-wrap: wrap;
+      margin: 0;
+    }
+
+    .queue-tools input {
+      flex: 1 1 220px;
+      max-width: 420px;
+    }
+
+    .queue-status, .queue-hint {
+      margin: 6px 0;
+      color: var(--muted);
+      font-size: .85rem;
+    }
+
+    .queue-status {
+      color: var(--accent);
+      min-height: 1.3em;
+    }
+
+    .queue-status:empty {
+      display: none;
+    }
+
+    .queue-dialog #character-queue-list {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(min(250px, 100%), 1fr));
+      align-content: start;
+      gap: 10px;
+      flex: 1;
+      max-height: none;
+      overflow: auto;
+      padding: 4px;
+    }
+
+    .queue-dialog .queue-entry {
+      padding: 8px;
+      border: 1px solid var(--line);
+      border-radius: 6px;
+      background: var(--surface-alt);
+    }
+
+    .queue-dialog .queue-entry .queue-search {
+      padding: 8px 10px;
+      font-size: .95rem;
+    }
+
+    .queue-dialog .queue-tools button,
+    .queue-dialog .queue-remove {
+      padding: 7px 10px;
+      font-size: .85rem;
+    }
+
+    .queue-context-menu {
+      position: fixed;
+      z-index: 2;
+      padding: 4px;
+      border: 1px solid var(--field-border);
+      border-radius: 5px;
+      background: var(--field-bg);
+      box-shadow: 0 6px 20px #0008;
+    }
+
+    .queue-rename-form {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+      padding: 10px 0;
+    }
+
+    .queue-rename-form[hidden], .queue-context-menu[hidden], .panel-content[hidden] {
+      display: none;
+    }
+
+    .sections {
+      grid-template-rows: auto;
+    }
+
+    .sections > .panel {
+      height: 560px;
+      align-self: start;
+    }
+
+    .sections > .panel.is-collapsed {
+      height: auto;
+    }
+
+    .panel-content {
+      display: flex;
+      flex: 1;
+      flex-direction: column;
+      min-height: 0;
+    }
+
+    .is-collapsed .panel-tools {
+      display: none;
+    }
+
+    .panel-toggle {
+      padding: 4px 8px;
+      font-size: .75rem;
+    }
+
+    .panel-tools input, .panel-tools select, .inventory-type-button {
+      padding: 4px 6px;
+      font-size: .8rem;
+    }
+
+    .group-heading {
+      display: flex;
+      align-items: center;
+      height: 34px;
+      margin: 0;
+      padding: 0 8px;
+      border-bottom: 1px solid var(--line);
+      background: var(--head-bg);
+      color: var(--accent);
+      font-size: .86rem;
+      font-weight: 750;
+    }
+
+    @media (max-width: 900px) {
+      .sections {
+        grid-template-rows: auto auto;
       }
     }
 
@@ -929,7 +1209,7 @@
     @media (max-width:900px) {
       .sections {
         grid-template-columns: minmax(0, 1fr);
-        grid-template-rows: 560px 560px;
+        grid-template-rows: auto auto;
         grid-template-areas: "achievements" "inventory";
         min-width: 0;
       }
